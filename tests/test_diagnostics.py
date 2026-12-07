@@ -1,6 +1,7 @@
 """
 Tests for core/diagnostics.py system health & diagnostics reporting.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from unittest.mock import patch, MagicMock
 

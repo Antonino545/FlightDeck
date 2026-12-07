@@ -430,7 +430,9 @@ class DashboardWindowController(AppKit.NSObject):
 
         m_sig = tuple((m.get("title"), str(m.get("start_time")), m.get("travel_time_minutes")) for m in self.meetings)
         sync_time_str = calendar_service.last_sync_time.isoformat() if calendar_service.last_sync_time else ""
-        current_sig = (self.current_tab, self.is_loading, len(self.meetings), m_sig, sync_time_str, get_active_language())
+        from core.services.reminder_engine import reminder_engine
+        ignored_sig = tuple(reminder_engine.is_ignored(str(m.get("uid") or m.get("id") or "")) for m in self.meetings)
+        current_sig = (self.current_tab, self.is_loading, len(self.meetings), (m_sig, ignored_sig), sync_time_str, get_active_language())
 
         if self.current_tab == 2 and self.content_container.subviews():
             # Tab 2 (Settings) is already rendered. Background sync must not wipe the view.

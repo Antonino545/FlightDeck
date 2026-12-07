@@ -37,6 +37,14 @@ class BannerQueue:
                 return self._items.pop(0)
             return None
 
+    def discard(self, meeting_id: str) -> None:
+        """Drops queued banners for an event the user has ignored or reached."""
+        with self._lock:
+            self._items = [
+                x for x in self._items
+                if str(x.meeting_data.get("id") or x.meeting_data.get("uid") or "") != meeting_id
+            ]
+
     def is_empty(self) -> bool:
         with self._lock:
             return len(self._items) == 0

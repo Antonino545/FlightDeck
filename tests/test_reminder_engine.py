@@ -1,3 +1,4 @@
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from datetime import datetime, timedelta, timezone
 from core.domain.models import Meeting, PilotType
@@ -36,6 +37,51 @@ class TestReminderEngine(unittest.TestCase):
         self.assertEqual(results[0][1], 10)
         self.assertEqual(len(triggered_events), 1)
         self.assertEqual(triggered_events[0], ("Team Sync", 10))
+
+    def test_ignored_event_is_silenced_for_all_later_stages(self):
+        now = datetime.now(timezone.utc)
+        meeting = Meeting(title="Ignore Me", uid="ignore-test-uid", start_time=now + timedelta(minutes=10))
+
+        self.engine.ignore_event(meeting.id)
+
+        self.assertEqual(self.engine.evaluate_meetings([meeting], current_time=now), [])
+        self.assertEqual(
+            self.engine.evaluate_meetings([meeting], current_time=now + timedelta(minutes=10)), []
+        )
+
+    def test_ignored_event_stays_ignored_after_restart_and_reschedule(self):
+        now = datetime.now(timezone.utc)
+        self.engine.ignore_event("ignore-test-uid")
+
+        restarted = ReminderEngine(bus=EventBus())
+        moved = Meeting(title="Ignore Me", uid="ignore-test-uid", start_time=now + timedelta(minutes=5))
+
+        self.assertEqual(restarted.evaluate_meetings([moved], current_time=now), [])
+        self.assertIsNone(
+            restarted.trigger_startup_catch_up(
+                [Meeting(title="Ignore Me", uid="ignore-test-uid", start_time=now)], current_time=now
+            )
+        )
+
+    def test_unignore_restores_reminders(self):
+        now = datetime.now(timezone.utc)
+        meeting = Meeting(title="Undo Me", uid="undo-test-uid", start_time=now + timedelta(minutes=10))
+
+        self.engine.ignore_event(meeting.id)
+        self.assertTrue(self.engine.is_ignored(meeting.id))
+        self.engine.unignore_event(meeting.id)
+
+        self.assertFalse(self.engine.is_ignored(meeting.id))
+        self.assertEqual(len(self.engine.evaluate_meetings([meeting], current_time=now)), 1)
+
+    def test_arrived_event_stays_suppressed_after_restart(self):
+        now = datetime.now(timezone.utc)
+        self.engine.mark_arrived("arrived-test-uid")
+
+        restarted = ReminderEngine(bus=EventBus())
+        meeting = Meeting(title="Already There", uid="arrived-test-uid", start_time=now + timedelta(minutes=5))
+
+        self.assertEqual(restarted.evaluate_meetings([meeting], current_time=now), [])
 
     def test_duplicate_suppression_on_same_stage(self):
         now = datetime(2026, 8, 22, 12, 0, 0)

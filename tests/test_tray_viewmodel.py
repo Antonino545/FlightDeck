@@ -1,3 +1,4 @@
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from datetime import datetime, timezone
 from ui.common.tray_viewmodel import TrayViewModel, MODE_ICONS_TRAY

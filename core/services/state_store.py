@@ -24,6 +24,9 @@ class NotifiedStateStore:
         self._db.record_notified_key(key)
         logger.debug("Recorded notified reminder key in SQLite: %s.", key)
 
+    def contains(self, key: str) -> bool:
+        return self._db.has_notified_key(key)
+
     def remove(self, key: str) -> None:
         self._db.remove_notified_key(key)
         logger.debug("Removed notified reminder key from SQLite: %s.", key)
@@ -91,7 +94,9 @@ class BannerHistoryStore:
         return record
 
     def record_action(self, event_id: str, action: str) -> None:
-        pass
+        """Stores what the user did with the most recent banner sent for this event."""
+        if event_id:
+            self._db.update_banner_history_status(event_id, action)
 
     def get_history(self, limit: int = 50):
         return self._db.get_banner_history(limit=limit)

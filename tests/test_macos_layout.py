@@ -2,6 +2,7 @@
 Unit tests for Qt-style macOS relative layout components (VBox, HBox).
 """
 
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import sys
 import unittest
 

@@ -2,6 +2,7 @@
 Unit Tests for Sound and Volume Service.
 Tests system volume detection, mute detection, and chime playback conditions on macOS and Linux.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from unittest.mock import patch, MagicMock
 import subprocess

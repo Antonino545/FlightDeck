@@ -218,11 +218,11 @@ class BannerHUDPainter:
             close_attrs
         )
 
-    def draw_event_details(self, bx: float, by: float, bh: float, title_text: str, detail_text: str, bw: float = 535.0):
+    def draw_event_details(self, bx: float, by: float, bh: float, title_text: str, detail_text: str, bw: float = 535.0, reserved_right: float = 0.0):
         para_style = AppKit.NSMutableParagraphStyle.alloc().init()
         para_style.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
 
-        max_text_w = max(100.0, bw - 60.0)
+        max_text_w = max(100.0, bw - 36.0 - reserved_right)
 
         title_attrs = {
             AppKit.NSFontAttributeName: self.font_title,
@@ -230,6 +230,12 @@ class BannerHUDPainter:
             AppKit.NSParagraphStyleAttributeName: para_style
         }
         clean_title = " ".join(str(title_text or "").split())
+        # Shrink long titles (down to 12pt) before resorting to an ellipsis.
+        ns_title = AppKit.NSString.stringWithString_(clean_title)
+        size = self.font_title.pointSize()
+        while size > 12.0 and ns_title.sizeWithAttributes_(title_attrs).width > max_text_w:
+            size -= 0.5
+            title_attrs[AppKit.NSFontAttributeName] = AppKit.NSFont.boldSystemFontOfSize_(size)
         title_rect = AppKit.NSMakeRect(bx + 18.0, by + bh - 58.0, max_text_w, 20.0)
         AppKit.NSString.stringWithString_(clean_title).drawWithRect_options_attributes_(
             title_rect,
@@ -346,55 +352,29 @@ class BannerHUDPainter:
             arr_ty = btn_arr_rect.origin.y + (btn_arr_rect.size.height - arr_size.height) * 0.5
             ns_arr_str.drawAtPoint_withAttributes_(AppKit.NSMakePoint(arr_tx, arr_ty), arr_attrs)
 
-        # 3. Snooze / Acknowledge Buttons
-        is_stage_zero = (reminder_stage == 0)
-
-        def _draw_snooze_btn(btn_key, rect, text_str):
-            if rect.size.width == 0: return
-            is_pressed = (pressed_button == btn_key)
-            is_hovered = (hovered_button == btn_key)
-            path = AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(rect, 9.0, 9.0)
-
-            if is_stage_zero:
-                if is_pressed:
-                    fill = Theme.SURFACE1
-                elif is_hovered:
-                    fill = Theme.SURFACE0
-                else:
-                    fill = Theme.MANTLE
-                border = Theme.SAPPHIRE.colorWithAlphaComponent_(0.50)
-                txt_col = Theme.SAPPHIRE
-            else:
-                if is_pressed:
-                    fill = Theme.SURFACE1
-                elif is_hovered:
-                    fill = Theme.SURFACE0
-                else:
-                    fill = Theme.MANTLE
-                border = Theme.SURFACE1
-                txt_col = Theme.TEXT if is_hovered else self.color_sub
-
-            fill.set()
-            path.fill()
-            border.set()
-            path.setLineWidth_(1.0)
-            path.stroke()
-
-            s_attrs = {
-                AppKit.NSFontAttributeName: self.font_btn_sec,
-                AppKit.NSForegroundColorAttributeName: txt_col
-            }
-            ns_str = AppKit.NSString.stringWithString_(text_str)
-            s_size = ns_str.sizeWithAttributes_(s_attrs)
-            tx = rect.origin.x + (rect.size.width - s_size.width) * 0.5
-            ty = rect.origin.y + (rect.size.height - s_size.height) * 0.5
-            ns_str.drawAtPoint_withAttributes_(AppKit.NSMakePoint(tx, ty), s_attrs)
-
-        if is_stage_zero:
-            _draw_snooze_btn("snooze1", button_rects["snooze1"], t("banner_got_it"))
+        # Ignore Button (silences this event for the rest of today)
+        ignore_rect = button_rects["ignore"]
+        if pressed_button == "ignore":
+            Theme.SURFACE1.set()
+        elif hovered_button == "ignore":
+            Theme.SURFACE0.set()
         else:
-            _draw_snooze_btn("snooze1", button_rects["snooze1"], "💤 5m")
-            _draw_snooze_btn("snooze2", button_rects["snooze2"], "⏭️ Skip")
+            Theme.MANTLE.set()
+        ignore_path = AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(ignore_rect, 9.0, 9.0)
+        ignore_path.fill()
+        Theme.SURFACE1.set()
+        ignore_path.setLineWidth_(1.0)
+        ignore_path.stroke()
+        ignore_attrs = {
+            AppKit.NSFontAttributeName: self.font_btn_sec,
+            AppKit.NSForegroundColorAttributeName: Theme.SUBTEXT0
+        }
+        ignore_str = AppKit.NSString.stringWithString_(t("banner_ignore"))
+        ignore_size = ignore_str.sizeWithAttributes_(ignore_attrs)
+        ignore_str.drawAtPoint_withAttributes_(AppKit.NSMakePoint(
+            ignore_rect.origin.x + (ignore_rect.size.width - ignore_size.width) * 0.5,
+            ignore_rect.origin.y + (ignore_rect.size.height - ignore_size.height) * 0.5
+        ), ignore_attrs)
 
     def draw_pilot_speech_bubble(self, px: float, py: float, card_right_x: float, speech_text: str, is_late: bool, tick: int):
         if not speech_text:

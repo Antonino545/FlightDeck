@@ -1,3 +1,4 @@
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from datetime import datetime, timezone
 

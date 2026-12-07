@@ -1,6 +1,7 @@
 """
 Unit tests for ContextEngine and 'Why?' Transparency Guidance.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from datetime import datetime, timedelta, timezone
 

@@ -173,8 +173,7 @@ class QuakPitBannerView(AppKit.NSView):
     def _init_cached_resources(self):
         # Truncate title cleanly (sanitizing newlines/tabs)
         clean_title = " ".join(str(self.title or "").split())
-        max_chars = 34
-        self._cached_short_title = clean_title if len(clean_title) <= max_chars else clean_title[:max_chars - 3] + "..."
+        self._cached_short_title = clean_title
 
         # Precompute static details string
         detail_text = ""
@@ -191,8 +190,7 @@ class QuakPitBannerView(AppKit.NSView):
             detail_text += f"  •  🏫 {clean_cls}"
         elif self.location:
             clean_loc = " ".join(str(self.location).split())
-            loc_short = clean_loc if len(clean_loc) <= 24 else clean_loc[:21] + "..."
-            detail_text += f"  •  📍 {loc_short}"
+            detail_text += f"  •  📍 {clean_loc}"
             if self.travel_time_minutes:
                 mode_icon = MODE_ICONS.get(self.transport_mode, "🚆")
                 dur_str = format_duration(self.travel_time_minutes)
@@ -330,12 +328,8 @@ class QuakPitBannerView(AppKit.NSView):
             self.hovered_button = "arrived"
             is_over_interactive = True
             self._safe_set_cursor(pointing_hand=True)
-        elif AppKit.NSPointInRect(loc, rects["snooze1"]):
-            self.hovered_button = "snooze1"
-            is_over_interactive = True
-            self._safe_set_cursor(pointing_hand=True)
-        elif AppKit.NSPointInRect(loc, rects["snooze2"]):
-            self.hovered_button = "snooze2"
+        elif AppKit.NSPointInRect(loc, rects["ignore"]):
+            self.hovered_button = "ignore"
             is_over_interactive = True
             self._safe_set_cursor(pointing_hand=True)
         elif AppKit.NSPointInRect(loc, rects["card"]):
@@ -373,10 +367,8 @@ class QuakPitBannerView(AppKit.NSView):
             self.pressed_button = "action"
         elif AppKit.NSPointInRect(loc, rects["arrived"]):
             self.pressed_button = "arrived"
-        elif AppKit.NSPointInRect(loc, rects["snooze1"]):
-            self.pressed_button = "snooze1"
-        elif AppKit.NSPointInRect(loc, rects["snooze2"]):
-            self.pressed_button = "snooze2"
+        elif AppKit.NSPointInRect(loc, rects["ignore"]):
+            self.pressed_button = "ignore"
         elif AppKit.NSPointInRect(loc, rects["card"]):
             self.pressed_button = "card"
         elif AppKit.NSPointInRect(loc, plane_rect) or (bubble_rect is not None and AppKit.NSPointInRect(loc, bubble_rect)):
@@ -397,7 +389,7 @@ class QuakPitBannerView(AppKit.NSView):
 
         if clicked == "close" and AppKit.NSPointInRect(loc, rects["close_hit"]):
             if self.controller:
-                self.controller.dismiss()
+                self.controller.trigger_close()
         elif clicked == "action" and AppKit.NSPointInRect(loc, rects["action"]):
             if self.controller:
                 if self.has_real_url:
@@ -410,18 +402,9 @@ class QuakPitBannerView(AppKit.NSView):
                     self.controller.trigger_mark_paid()
                 else:
                     self.controller.trigger_arrived()
-        elif clicked == "snooze1" and AppKit.NSPointInRect(loc, rects["snooze1"]):
+        elif clicked == "ignore" and AppKit.NSPointInRect(loc, rects["ignore"]):
             if self.controller:
-                if self.reminder_stage == 0:
-                    self.controller.trigger_acknowledge()
-                else:
-                    self.controller.trigger_snooze(300) # 5 minutes
-        elif clicked == "snooze2" and AppKit.NSPointInRect(loc, rects["snooze2"]):
-            if self.controller:
-                if self.reminder_stage == 0:
-                    self.controller.trigger_acknowledge()
-                else:
-                    self.controller.trigger_arrived() # Skip event
+                self.controller.trigger_ignore()
         elif (clicked in ("card", "plane")) and (
             AppKit.NSPointInRect(loc, rects["card"]) or
             AppKit.NSPointInRect(loc, plane_rect) or
@@ -592,7 +575,9 @@ class QuakPitBannerView(AppKit.NSView):
         self.hud_painter.draw_close_button(banner_x, banner_y, banner_w, banner_h, self.pressed_button, self.hovered_button)
 
         # 8. Event Details
-        self.hud_painter.draw_event_details(banner_x, banner_y, banner_h, self._cached_short_title, self._cached_detail_text, bw=banner_w)
+        self.hud_painter.draw_event_details(banner_x, banner_y, banner_h, self._cached_short_title, self._cached_detail_text, bw=banner_w,
+            # The slim card has the Ignore button level with the text.
+            reserved_right=100.0 if self.is_slim else 0.0)
 
         # 9. Action Buttons Bar
         rects = self._get_button_rects(banner_x, banner_y)

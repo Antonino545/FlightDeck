@@ -5,6 +5,7 @@ renders both macOS AppKit and Linux PyQt6 Agenda tabs offscreen, generates high-
 visual snapshots, verifies layout geometries and multiplatform parity, and creates
 a side-by-side comparison artifact.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import os
 import sys
 import unittest

@@ -5,6 +5,7 @@ Unit Tests for Language and Internationalization Service:
 - Translation lookup and parameter interpolation
 - Fallback mechanics
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from core.services.language_service import (
     detect_system_language,

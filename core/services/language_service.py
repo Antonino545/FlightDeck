@@ -106,8 +106,12 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "banner_heads_up": "👀 Heads Up",
         "banner_flyby_pill": "✈️ FLYBY",
         "banner_im_here": "📍 I'm Here",
-        "banner_snooze_5m": "💤 5m",
-        "banner_skip": "⏭️ Skip",
+        "banner_ignore": "🔕 Ignore",
+        "agenda_unignore": "🔔 Restore",
+        "agenda_ignored_badge": "🔕 Ignored today",
+        "banner_quiet_update": "⚡ Click to download & install update",
+        "banner_quiet_now": "Starts NOW at {time}",
+        "banner_quiet_in": "In {duration} • {time}",
         "banner_online_meeting": "Online Meeting",
 
         # Banner Countdown & Badges
@@ -527,8 +531,12 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "banner_heads_up": "👀 Preavviso",
         "banner_flyby_pill": "✈️ AL VOLO",
         "banner_im_here": "📍 Sono qui",
-        "banner_snooze_5m": "💤 5m",
-        "banner_skip": "⏭️ Salta",
+        "banner_ignore": "🔕 Ignora",
+        "agenda_unignore": "🔔 Riattiva",
+        "agenda_ignored_badge": "🔕 Ignorato per oggi",
+        "banner_quiet_update": "⚡ Clicca per scaricare e installare",
+        "banner_quiet_now": "Inizia ORA alle {time}",
+        "banner_quiet_in": "Tra {duration} • {time}",
         "banner_online_meeting": "Riunione Online",
 
         # Banner Countdown & Badges
