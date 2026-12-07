@@ -15,7 +15,6 @@ FlightDeck stores all user preferences, timing thresholds, routing configuration
 | `travel_reminder_stages` | `list[int]` | `[45, 30, 15, 5, 0]` | Minutes before departure to trigger the travel/transit banner notification sequence. |
 | `lead_time_meeting_minutes` | `int` | `6` | Legacy trigger threshold (used for fallback compatibility). |
 | `lead_time_travel_minutes` | `int` | `35` | Legacy trigger threshold (used for fallback compatibility). |
-| `default_snooze_seconds` | `int` | `120` | Duration (in seconds) for the Snooze button (e.g. 120 = 2 min). |
 | `flight_speed` | `float` | `3.2` | Flying airplane speed multiplier (2.0 = Relaxed, 3.2 = Standard, 4.8 = Turbo). |
 | `banner_position` | `string` | `"top"` | Screen position for the banner (`"top"` or `"bottom"`). |
 | `menubar_status_mode` | `string` | `"countdown"` | Default tray display mode (`"countdown"`, `"event_time"`, `"time_only"`, `"icon_only"`). |

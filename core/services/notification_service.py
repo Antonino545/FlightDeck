@@ -11,6 +11,7 @@ Defines the NotificationProvider protocol and concrete providers:
 from __future__ import annotations
 
 import logging
+import json
 import os
 import shutil
 import subprocess
@@ -126,15 +127,20 @@ class MascotBannerProvider:
             m_dict.setdefault("reminder_stage", notification.stage)
             m_dict.setdefault("id", notification.meeting_id or notification.id)
 
-            self.bus.publish(
+            delivered = self.bus.publish(
                 "REMINDER_TRIGGERED",
                 meeting=notification.meeting or notification.meeting_dict,
                 stage=notification.stage,
                 event_dict=m_dict,
                 notification=notification,
             )
-            logger.debug(f"[MascotBannerProvider] Dispatched banner for '{notification.title}' (Stage {notification.stage})")
-            return True
+            if delivered:
+                logger.debug(
+                    "[MascotBannerProvider] Dispatched banner for '%s' (Stage %s)",
+                    notification.title,
+                    notification.stage,
+                )
+            return delivered
         except Exception as e:
             logger.error(f"[MascotBannerProvider] Failed to dispatch banner: {e}")
             return False
@@ -169,16 +175,19 @@ class SystemNotificationProvider:
             logger.debug("[SystemNotificationProvider] Skipping quiet reminder.")
             return True
 
-        title = notification.title.replace('"', '\\"')
-        subtitle = notification.subtitle.replace('"', '\\"')
-        body = notification.body.replace('"', '\\"')
+        title = notification.title
+        subtitle = notification.subtitle
+        body = notification.body
 
         try:
             if sys.platform == "darwin":
                 # Use osascript display notification
-                script = f'display notification "{body}" with title "{title}"'
+                escaped_body = body.replace('"', '\\"')
+                escaped_title = title.replace('"', '\\"')
+                script = f'display notification "{escaped_body}" with title "{escaped_title}"'
                 if subtitle:
-                    script += f' subtitle "{subtitle}"'
+                    escaped_subtitle = subtitle.replace('"', '\\"')
+                    script += f' subtitle "{escaped_subtitle}"'
                 if notification.sound_name and not notification.is_quiet:
                     script += f' sound name "{notification.sound_name}"'
 
@@ -191,15 +200,25 @@ class SystemNotificationProvider:
                 return res.returncode == 0
 
             elif sys.platform == "win32":
-                # PowerShell balloon / toast fallback
-                ps_script = f"""
-                [reflection.assembly]::loadwithpartialname('System.Windows.Forms') | Out-Null
-                $notify = new-object system.windows.forms.notifyicon
-                $notify.icon = [system.drawing.systemicons]::information
-                $notify.visible = $true
-                $notify.showballoontip(5000, '{title}', '{body}', [system.windows.forms.tooltipicon]::None)
+                # Send calendar text as JSON data over stdin, never as PowerShell source.
+                ps_script = """
+                Add-Type -AssemblyName System.Windows.Forms
+                $reader = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8)
+                $data = ConvertFrom-Json -InputObject ($reader.ReadToEnd())
+                $notify = New-Object System.Windows.Forms.NotifyIcon
+                $notify.Icon = [System.Drawing.SystemIcons]::Information
+                $notify.Visible = $true
+                $notify.ShowBalloonTip(5000, [string]$data.title, [string]$data.body, [System.Windows.Forms.ToolTipIcon]::None)
                 """
-                res = subprocess.run(["powershell", "-Command", ps_script], capture_output=True, text=True, timeout=3)
+                payload = json.dumps({"title": title, "body": body}, ensure_ascii=True)
+                res = subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+                    input=payload,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=3,
+                )
                 return res.returncode == 0
 
         except Exception as e:

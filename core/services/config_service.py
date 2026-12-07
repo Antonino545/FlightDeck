@@ -21,7 +21,6 @@ DEFAULT_CONFIG = {
     "travel_reminder_stages": [45, 30, 15, 5, 0],
     "lead_time_meeting_minutes": 6,
     "lead_time_travel_minutes": 35,
-    "default_snooze_seconds": 120,
     "flight_speed": 3.2,
     "banner_position": "top", # "top" or "bottom"
     "menubar_status_mode": "countdown", # "countdown", "event_time", "time_only", "icon_only"

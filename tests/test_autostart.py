@@ -1,6 +1,7 @@
 """
 Unit Tests for FlightDeck Autostart Subsystem.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from unittest.mock import patch, MagicMock
 import os

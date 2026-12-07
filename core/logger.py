@@ -81,6 +81,13 @@ def _threading_exception_handler(args):
         f"{args.exc_type.__name__}: {args.exc_value}\n{tb_text}"
     )
 
+def _stream_is_file(stream, path: str) -> bool:
+    """True when the stream already writes into path (the macOS launcher redirects stdout there)."""
+    try:
+        return os.path.samestat(os.fstat(stream.fileno()), os.stat(path))
+    except (AttributeError, OSError, ValueError):
+        return False
+
 def setup_logging(level=None) -> logging.Logger:
     """Configures root logger with formatted console, rotating file handlers, and crash hooks."""
     if level is None:
@@ -117,10 +124,11 @@ def setup_logging(level=None) -> logging.Logger:
                 pass
 
         # 1. Console Stream Handler
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setLevel(level)
-        console_handler.setFormatter(formatter)
-        root_logger.addHandler(console_handler)
+        if not _stream_is_file(sys.stdout, LOG_FILE):
+            console_handler = logging.StreamHandler(sys.stdout)
+            console_handler.setLevel(level)
+            console_handler.setFormatter(formatter)
+            root_logger.addHandler(console_handler)
 
         # 2. Rotating File Handler (max 5MB, up to 5 backups)
         try:

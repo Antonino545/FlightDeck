@@ -1,5 +1,7 @@
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from datetime import datetime, timedelta
+from unittest.mock import patch
 from core.domain.models import Meeting
 from core.services.arrival_service import ArrivalService
 
@@ -7,7 +9,9 @@ class TestArrivalService(unittest.TestCase):
     def setUp(self):
         self.service = ArrivalService()
 
-    def test_manual_mark_arrived(self):
+    # A call app open on the developer's machine would otherwise count as arrival.
+    @patch.object(ArrivalService, "is_active_video_call_running", return_value=False)
+    def test_manual_mark_arrived(self, _no_call):
         m = Meeting(
             title="Design Sync",
             start_time=datetime.now() + timedelta(minutes=10),

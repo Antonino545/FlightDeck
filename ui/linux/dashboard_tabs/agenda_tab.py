@@ -156,6 +156,7 @@ class QtAgendaTab(QWidget):
             copy_btn.clicked.connect(lambda chk, u=vm.action_url, b=copy_btn: _copy_url(u, b))
             top_row.addWidget(copy_btn)
 
+        top_row.addWidget(self._create_ignore_button(vm, card))
         card_layout.addLayout(top_row)
 
         # "Why?" Transparency Box
@@ -290,7 +291,37 @@ class QtAgendaTab(QWidget):
             copy_btn.clicked.connect(lambda chk, u=vm.action_url, b=copy_btn: _copy_url(u, b))
             c_layout.addWidget(copy_btn)
 
+        if not is_completed:
+            c_layout.addWidget(self._create_ignore_button(vm, card))
+
         return card
+
+    def _create_ignore_button(self, vm: AgendaEventVM, parent: QWidget) -> QPushButton:
+        from core.services.reminder_engine import reminder_engine
+        ignored = bool(vm.uid) and reminder_engine.is_ignored(vm.uid)
+        button = QPushButton(t("agenda_unignore") if ignored else t("banner_ignore"), parent)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setStyleSheet("""
+            QPushButton {
+                background-color: #313244;
+                color: #cdd6f4;
+                border: 1px solid #45475a;
+                font-size: 12px;
+                border-radius: 8px;
+                padding: 6px 12px;
+            }
+            QPushButton:hover { background-color: #45475a; }
+        """)
+
+        def _toggle(_checked=False, uid=vm.uid):
+            if reminder_engine.is_ignored(uid):
+                reminder_engine.unignore_event(uid)
+            else:
+                reminder_engine.ignore_event(uid)
+            QTimer.singleShot(0, self.refresh_agenda)
+
+        button.clicked.connect(_toggle)
+        return button
 
     def refresh_agenda(self, meetings=None):
         """Refreshes the Command Center with today's scheduled meetings."""

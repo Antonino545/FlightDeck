@@ -5,6 +5,7 @@ Unit Tests for Modular Banner Components:
 - banner_particles: Physics and particle lifecycle
 - banner_layout: Button geometry and hit target calculations
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from datetime import datetime, timedelta
 import sys
@@ -217,8 +218,10 @@ class TestBannerModules(unittest.TestCase):
         self.assertIn("close_hit", rects)
         self.assertIn("action", rects)
         self.assertIn("arrived", rects)
-        self.assertIn("snooze1", rects)
-        self.assertIn("snooze2", rects)
+        self.assertIn("ignore", rects)
+        self.assertLessEqual(
+            rects["arrived"].origin.x + rects["arrived"].size.width, rects["ignore"].origin.x
+        )
         self.assertIn("card", rects)
 
         # Close hit rect should be larger than visual close rect
@@ -447,8 +450,6 @@ class TestBannerModules(unittest.TestCase):
         self.assertIn("flying by", banner_advance._cached_speech_text.lower())
         rects_adv = banner_advance._get_button_rects(banner_advance.CARD_X, banner_advance.CARD_Y)
         self.assertEqual(rects_adv["action"].width(), 0.0, "No action button on non-URL advance reminder")
-        self.assertEqual(rects_adv["snooze1"].width(), 0.0, "No snooze button on advance reminder (Option A)")
-        self.assertEqual(rects_adv["snooze2"].width(), 0.0, "No skip button on advance reminder (Option A)")
         banner_advance._timer.stop()
         banner_advance.close()
 
@@ -466,8 +467,6 @@ class TestBannerModules(unittest.TestCase):
         self.assertEqual(banner_advance_url.card_h, 132.0, "Standard card height must be 132.0px")
         rects_adv_url = banner_advance_url._get_button_rects(banner_advance_url.CARD_X, banner_advance_url.CARD_Y)
         self.assertEqual(rects_adv_url["action"].width(), 220.0, "Meeting advance reminder retains [🚀 Join Meeting]")
-        self.assertEqual(rects_adv_url["snooze1"].width(), 0.0, "No snooze button on meeting advance reminder")
-        self.assertEqual(rects_adv_url["snooze2"].width(), 0.0, "No skip button on meeting advance reminder")
         # Check vertical breathing room between subtitle and button
         sub_bottom = banner_advance_url.CARD_Y + 58.0 + 18.0
         self.assertGreaterEqual(rects_adv_url["action"].y() - sub_bottom, 8.0, "Must have >= 8px space below time subtitle")
@@ -489,7 +488,6 @@ class TestBannerModules(unittest.TestCase):
         self.assertNotIn("flying by", banner_zero._cached_speech_text.lower())
         rects_zero = banner_zero._get_button_rects(banner_zero.CARD_X, banner_zero.CARD_Y)
         self.assertEqual(rects_zero["action"].width(), 220.0)
-        self.assertEqual(rects_zero["snooze1"].width(), 0.0)
         banner_zero._timer.stop()
         banner_zero.close()
 
@@ -506,7 +504,6 @@ class TestBannerModules(unittest.TestCase):
         self.assertEqual(banner_zero_url.card_h, 132.0, "Stage 0 card height must be 132.0px")
         rects_zero_url = banner_zero_url._get_button_rects(banner_zero_url.CARD_X, banner_zero_url.CARD_Y)
         self.assertEqual(rects_zero_url["action"].width(), 220.0, "Single prominent Join action button")
-        self.assertEqual(rects_zero_url["snooze1"].width(), 0.0, "No redundant Got it button")
         banner_zero_url._timer.stop()
         banner_zero_url.close()
 
@@ -524,8 +521,8 @@ class TestBannerModules(unittest.TestCase):
         })
         self.assertTrue(banner_travel_adv.has_maps_url)
         rects_tr_adv = banner_travel_adv._get_button_rects(banner_travel_adv.CARD_X, banner_travel_adv.CARD_Y)
-        self.assertEqual(rects_tr_adv["action"].width(), 260.0, "Advance travel reminder has 260px Directions button")
-        self.assertEqual(rects_tr_adv["arrived"].width(), 227.0, "Advance travel reminder has 227px Arrived button")
+        self.assertEqual(rects_tr_adv["action"].width(), 210.0, "Advance travel reminder has 210px Directions button")
+        self.assertEqual(rects_tr_adv["arrived"].width(), 179.0, "Advance travel reminder has 179px Arrived button")
         sub_bottom_tr = banner_travel_adv.CARD_Y + 58.0 + 18.0
         self.assertGreaterEqual(rects_tr_adv["arrived"].y() - sub_bottom_tr, 8.0, "Must have >= 8px space below time subtitle")
         banner_travel_adv._timer.stop()
@@ -558,9 +555,8 @@ class TestBannerModules(unittest.TestCase):
             "reminder_stage": 0,
         })
         rects_2btn = banner_stage0_2btn._get_button_rects(banner_stage0_2btn.CARD_X, banner_stage0_2btn.CARD_Y)
-        self.assertEqual(rects_2btn["action"].width(), 260.0, "Primary action button is 260px wide")
-        self.assertEqual(rects_2btn["arrived"].width(), 227.0, "I'm Here button is 227px wide")
-        self.assertEqual(rects_2btn["snooze1"].width(), 0.0, "Got it button is removed when Join and I'm Here are present")
+        self.assertEqual(rects_2btn["action"].width(), 210.0, "Primary action button is 210px wide")
+        self.assertEqual(rects_2btn["arrived"].width(), 179.0, "I'm Here button is 179px wide")
         banner_stage0_2btn._timer.stop()
         banner_stage0_2btn.close()
 

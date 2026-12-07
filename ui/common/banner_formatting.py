@@ -55,6 +55,10 @@ def compute_countdown_text(
         or "HOMEWORK" in (title or "").upper()
     )
 
+    # astimezone() treats naive values as local time, so they can be compared with `now`.
+    start_time = start_time.astimezone() if start_time else None
+    departure_time = departure_time.astimezone() if departure_time else None
+
     if start_time:
         now = datetime.now().astimezone()
         diff = (start_time - now).total_seconds()

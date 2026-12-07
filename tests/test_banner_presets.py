@@ -1,6 +1,7 @@
 """
 Unit tests for shared banner presets and platform decoupling.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 import sys
 from ui.common.banner_presets import get_test_preset, get_update_preset, get_up_to_date_preset, get_update_error_preset

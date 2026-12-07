@@ -1,6 +1,7 @@
 """
 Unit tests for Evolution Data Server (EDS) Calendar Provider (Linux / GNOME).
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import sys
 import unittest
 from unittest.mock import MagicMock, patch

@@ -214,21 +214,47 @@ class QuakPitFlyingBanner(AppKit.NSObject):
             webbrowser.open(self.action_url)
         self.dismiss()
 
+    def _meeting_id(self) -> str:
+        from core.domain.models import Meeting
+        if isinstance(self.meeting_data, Meeting):
+            return self.meeting_data.id
+        m_id = str(self.meeting_data.get("id") or self.meeting_data.get("uid") or "")
+        if m_id:
+            return m_id
+        m_start = self.meeting_data.get("start_time")
+        time_str = m_start.strftime("%Y%m%d%H%M") if hasattr(m_start, "strftime") else "000000000000"
+        return f"{self.meeting_data.get('title', '')}_{time_str}"
+
+    def trigger_close(self) -> None:
+        """User closed the banner with the ✕ button; later stages still fire."""
+        try:
+            from core.services.state_store import banner_history_store
+            banner_history_store.record_action(self._meeting_id(), "dismissed")
+        except Exception as e:
+            logger.error(f"Error recording banner dismissal: {e}")
+        self.dismiss()
+
+    def trigger_ignore(self) -> None:
+        """Silences all remaining reminders for this event today."""
+        try:
+            from core.services.reminder_engine import reminder_engine
+            from ui.common.banner_queue import banner_queue
+            from core.services.state_store import banner_history_store
+            reminder_engine.ignore_event(self._meeting_id())
+            banner_history_store.record_action(self._meeting_id(), "ignored")
+            banner_queue.discard(self._meeting_id())
+        except Exception as e:
+            logger.error(f"Error ignoring event: {e}")
+        self.dismiss()
+
     def trigger_arrived(self) -> None:
         try:
             from core.services.reminder_engine import reminder_engine
             from core.services.state_store import banner_history_store
-            from core.domain.models import Meeting
-            if isinstance(self.meeting_data, Meeting):
-                m_id = self.meeting_data.id
-            else:
-                m_id = str(self.meeting_data.get("id") or self.meeting_data.get("uid") or "")
-                if not m_id:
-                    m_title = self.meeting_data.get("title", "")
-                    m_start = self.meeting_data.get("start_time")
-                    time_str = m_start.strftime("%Y%m%d%H%M") if hasattr(m_start, "strftime") else "000000000000"
-                    m_id = f"{m_title}_{time_str}"
+            m_id = self._meeting_id()
+            from ui.common.banner_queue import banner_queue
             reminder_engine.mark_arrived(m_id)
+            banner_queue.discard(m_id)
             banner_history_store.record_action(m_id, "arrived")
             try:
                 from core.services.event_bus import event_bus
@@ -243,16 +269,7 @@ class QuakPitFlyingBanner(AppKit.NSObject):
         try:
             from core.services.reminder_engine import reminder_engine
             from core.services.state_store import banner_history_store
-            from core.domain.models import Meeting
-            if isinstance(self.meeting_data, Meeting):
-                m_id = self.meeting_data.id
-            else:
-                m_id = str(self.meeting_data.get("id") or self.meeting_data.get("uid") or "")
-                if not m_id:
-                    m_title = self.meeting_data.get("title", "")
-                    m_start = self.meeting_data.get("start_time")
-                    time_str = m_start.strftime("%Y%m%d%H%M") if hasattr(m_start, "strftime") else "000000000000"
-                    m_id = f"{m_title}_{time_str}"
+            m_id = self._meeting_id()
             reminder_engine.mark_bill_paid(m_id)
             banner_history_store.record_action(m_id, "bill_paid")
             try:
@@ -263,24 +280,6 @@ class QuakPitFlyingBanner(AppKit.NSObject):
         except Exception as e:
             logger.error(f"Error marking bill paid: {e}")
         self.dismiss()
-
-    def trigger_snooze(self, duration_seconds: int = None) -> None:
-        m_id = str(self.meeting_data.get("id") or self.meeting_data.get("uid") or "")
-        try:
-            from core.services.state_store import banner_history_store
-            banner_history_store.record_action(m_id, "snoozed")
-        except Exception:
-            pass
-
-        snooze_sec = duration_seconds if duration_seconds else int(config.get("default_snooze_seconds", 120))
-        m_copy = dict(self.meeting_data)
-        self.dismiss()
-
-        def _re_notify():
-            time.sleep(snooze_sec)
-            show_banner_async(m_copy)
-
-        threading.Thread(target=_re_notify, daemon=True).start()
 
     def trigger_acknowledge(self) -> None:
         """User explicitly acknowledged the event-time reminder."""

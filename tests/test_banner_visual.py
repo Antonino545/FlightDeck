@@ -3,6 +3,7 @@ Visual Snapshot Test for FlightDeck Banners.
 Renders both the Advance Flyby Reminder (stage > 0) and the Event-Time Looping Banner (stage 0),
 asserts visual differentiation, and saves snapshot images to artifacts for visual verification.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import os
 import sys
 import unittest
@@ -74,8 +75,6 @@ class TestBannerVisualSnapshots(unittest.TestCase):
         self.assertEqual(banner_advance.card_h, 96.0, "Slim card height must be 96.0px")
         rects_adv = banner_advance._get_button_rects(banner_advance.CARD_X, banner_advance.CARD_Y)
         self.assertEqual(rects_adv["action"].width(), 0.0, "Advance non-URL reminder should have no primary button")
-        self.assertEqual(rects_adv["snooze1"].width(), 0.0, "Advance reminder has no snooze button (Option A)")
-        self.assertEqual(rects_adv["snooze2"].width(), 0.0, "Advance reminder has no skip button (Option A)")
 
         banner_advance._timer.stop()
         banner_advance.close()
@@ -108,8 +107,6 @@ class TestBannerVisualSnapshots(unittest.TestCase):
         self.assertEqual(banner_meeting.card_h, 132.0, "Standard card height is 132.0px")
         rects_meet = banner_meeting._get_button_rects(banner_meeting.CARD_X, banner_meeting.CARD_Y)
         self.assertEqual(rects_meet["action"].width(), 220.0, "Meeting advance reminder retains [🚀 Join Meeting]")
-        self.assertEqual(rects_meet["snooze1"].width(), 0.0, "No snooze button on meeting advance reminder")
-        self.assertEqual(rects_meet["snooze2"].width(), 0.0, "No skip button on meeting advance reminder")
 
         banner_meeting._timer.stop()
         banner_meeting.close()
@@ -146,7 +143,6 @@ class TestBannerVisualSnapshots(unittest.TestCase):
         self.assertEqual(banner_zero.card_h, 132.0)
         rects_zero = banner_zero._get_button_rects(banner_zero.CARD_X, banner_zero.CARD_Y)
         self.assertEqual(rects_zero["action"].width(), 220.0, "Stage 0 banner must have 'Got it' primary button")
-        self.assertEqual(rects_zero["snooze1"].width(), 0.0, "Stage 0 non-URL reminder uses action button as Got it")
 
         banner_zero._timer.stop()
         banner_zero.close()

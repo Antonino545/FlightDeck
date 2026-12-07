@@ -1,7 +1,7 @@
 """
 Reminder Engine for FlightDeck.
 Calculates multi-stage notification windows (e.g. 45m, 30m, 20m, 10m, 5m, 2m, 0m),
-handles snooze timers, immediate first-time triggers for soon-starting events,
+handles immediate first-time triggers for soon-starting events,
 departure time triggers for travel/transit events, and publishes REMINDER_TRIGGERED events via EventBus.
 """
 import logging
@@ -49,6 +49,9 @@ class ReminderEngine:
         for s in range(0, 60):
             self._add_notified_key(f"{meeting_id}_stage_{s}")
         self._add_notified_key(f"{meeting_id}_departure_alert")
+        # The keys above are pruned as "obsolete revisions" and arrival_service is in-memory only;
+        # this one survives a restart.
+        self._add_notified_key(self._day_key("arrived", meeting_id))
         logger.info(f"Suppressed future reminders for arrived event: {meeting_id}")
 
     def mark_bill_paid(self, meeting_id: str) -> None:
@@ -78,6 +81,34 @@ class ReminderEngine:
             return database_service.is_bill_paid(meeting_id)
         except Exception:
             return False
+
+    def _day_key(self, kind: str, meeting_id: str) -> str:
+        # Prefixed (not suffixed) so reschedule pruning of "{uid}_..." keys never drops it.
+        return f"{kind}:{meeting_id}:{self.clock.now().astimezone().strftime('%Y-%m-%d')}"
+
+    def _has_day_key(self, kind: str, meeting_id: str) -> bool:
+        # The store is authoritative: the Linux banner helper writes from its own process.
+        return self._state_store.contains(self._day_key(kind, meeting_id))
+
+    def ignore_event(self, meeting_id: str) -> None:
+        """Suppresses every remaining reminder for this event for the rest of today."""
+        if not meeting_id:
+            return
+        self._add_notified_key(self._day_key("ignored", meeting_id))
+        logger.info(f"Ignoring event for today: {meeting_id}")
+
+    def unignore_event(self, meeting_id: str) -> None:
+        """Re-enables reminders for an event ignored earlier today."""
+        key = self._day_key("ignored", meeting_id)
+        self.notified_stage_keys.discard(key)
+        self._state_store.remove(key)
+        logger.info(f"Restored reminders for event: {meeting_id}")
+
+    def is_ignored(self, meeting_id: str) -> bool:
+        return self._has_day_key("ignored", meeting_id)
+
+    def is_suppressed(self, meeting_id: str) -> bool:
+        return self.is_ignored(meeting_id) or self._has_day_key("arrived", meeting_id)
 
     def reset_state(self) -> None:
         """Clear fired notifications cache (useful for testing or daily reset)."""
@@ -150,7 +181,7 @@ class ReminderEngine:
         now = (current_time or datetime.now(timezone.utc)).astimezone(timezone.utc)
         missed = []
         for m in meetings:
-            if not m.start_time or m.is_all_day or arrival_service.is_meeting_arrived(m):
+            if not m.start_time or m.is_all_day or self.is_suppressed(m.id) or arrival_service.is_meeting_arrived(m):
                 continue
             # If the event has already ended, do not trigger catch-up
             if m.end_time and m.end_time <= now:
@@ -211,6 +242,9 @@ class ReminderEngine:
             if m.is_all_day and not is_bill:
                 continue
             if not m.start_time:
+                continue
+            if self.is_suppressed(m.id):
+                logger.debug(f"  ✓ \"{m.title}\" | Ignored or arrived today. Suppressed.")
                 continue
 
             # Special recurring reminder evaluation for bills (rent, bollette, subscriptions, payments)

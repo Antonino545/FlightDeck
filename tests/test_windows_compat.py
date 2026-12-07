@@ -4,6 +4,7 @@ Validates autostart via Windows Registry, audio playback via winsound,
 file/folder launch via os.startfile, calendar provider selection,
 process and Wi-Fi detection, and updater asset resolution on Windows.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import os
 import sys
 import unittest

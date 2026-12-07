@@ -1,6 +1,7 @@
 """
 Unit tests for Universal CalDAV & iCalendar Provider (Linux / Cross-platform).
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from unittest.mock import MagicMock
 from datetime import datetime, timedelta

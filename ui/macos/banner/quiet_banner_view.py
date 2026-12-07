@@ -2,6 +2,8 @@ import AppKit
 import objc
 from datetime import datetime
 from ui.macos.theme import Theme
+from core.services.language_service import t
+from core.domain.models import format_duration
 
 class QuietReminderView(AppKit.NSView):
     def initWithFrame_meetingData_controller_(self, frame, meeting_data, controller):
@@ -16,11 +18,15 @@ class QuietReminderView(AppKit.NSView):
         self.is_update = bool(meeting_data.get("is_update_banner"))
         start_time = meeting_data.get("start_time")
         if start_time and hasattr(start_time, "strftime"):
-            self.time_str = start_time.strftime("%H:%M")
+            self.time_str = start_time.astimezone().strftime("%H:%M")
         else:
             self.time_str = ""
 
         self.hovered = False
+        # Update banners have nothing to ignore.
+        self.ignore_rect = AppKit.NSMakeRect(0, 0, 0, 0) if self.is_update else AppKit.NSMakeRect(
+            frame.size.width - 96, 8, 84, 24
+        )
 
         tracking_options = (
             AppKit.NSTrackingMouseEnteredAndExited |
@@ -47,6 +53,8 @@ class QuietReminderView(AppKit.NSView):
     def mouseDown_(self, event):
         if self.is_update:
             self.controller.trigger_action()
+        elif AppKit.NSPointInRect(self.convertPoint_fromView_(event.locationInWindow(), None), self.ignore_rect):
+            self.controller.trigger_ignore()
         else:
             self.controller.dismiss()
 
@@ -85,7 +93,12 @@ class QuietReminderView(AppKit.NSView):
             AppKit.NSForegroundColorAttributeName: Theme.TEXT
         }
         title_str = AppKit.NSString.stringWithString_(self.title)
-        title_str.drawAtPoint_withAttributes_(AppKit.NSMakePoint(58, rect.size.height - 28), title_attrs)
+        # Wrap onto two lines; only the second one is ever truncated.
+        title_str.drawWithRect_options_attributes_(
+            AppKit.NSMakeRect(58, rect.size.height - 44, rect.size.width - 70, 36),
+            AppKit.NSStringDrawingUsesLineFragmentOrigin | AppKit.NSStringDrawingTruncatesLastVisibleLine,
+            title_attrs
+        )
 
         # Draw subtitle
         sub_attrs = {
@@ -93,10 +106,24 @@ class QuietReminderView(AppKit.NSView):
             AppKit.NSForegroundColorAttributeName: Theme.SAPPHIRE if self.is_update else Theme.SUBTEXT0
         }
         if self.is_update:
-            subtitle = "⚡ Click to download & install update"
+            subtitle = t("banner_quiet_update")
         elif self.stage == 0:
-            subtitle = f"Starts NOW at {self.time_str}"
+            subtitle = t("banner_quiet_now", time=self.time_str)
         else:
-            subtitle = f"In {self.stage} minutes • {self.time_str}"
+            subtitle = t("banner_quiet_in", duration=format_duration(self.stage), time=self.time_str)
         sub_str = AppKit.NSString.stringWithString_(subtitle)
         sub_str.drawAtPoint_withAttributes_(AppKit.NSMakePoint(58, 12), sub_attrs)
+
+        if not self.is_update:
+            Theme.SURFACE1.setFill()
+            AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(self.ignore_rect, 7.0, 7.0).fill()
+            ignore_attrs = {
+                AppKit.NSFontAttributeName: AppKit.NSFont.systemFontOfSize_(11),
+                AppKit.NSForegroundColorAttributeName: Theme.TEXT
+            }
+            ignore_str = AppKit.NSString.stringWithString_(t("banner_ignore"))
+            size = ignore_str.sizeWithAttributes_(ignore_attrs)
+            ignore_str.drawAtPoint_withAttributes_(AppKit.NSMakePoint(
+                self.ignore_rect.origin.x + (self.ignore_rect.size.width - size.width) * 0.5,
+                self.ignore_rect.origin.y + (self.ignore_rect.size.height - size.height) * 0.5
+            ), ignore_attrs)

@@ -178,6 +178,7 @@ class AgendaTabController(AppKit.NSObject):
                 target_y = max(0.0, content_h - h)
             scroll_view.contentView().scrollToPoint_(AppKit.NSMakePoint(0, target_y))
             scroll_view.reflectScrolledClipView_(scroll_view.contentView())
+        self._cached_view = scroll_view
         return scroll_view
 
     @objc.python_method
@@ -213,10 +214,15 @@ class AgendaTabController(AppKit.NSObject):
         icon_lbl.setEditable_(False)
         card.addSubview_(icon_lbl)
 
-        title_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, h - 34, w - 275, 24))
+        is_ignored = self._is_ignored(vm)
+        text_w = self._text_width(vm, w)
+
+        title_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, h - 34, text_w, 24))
         title_lbl.setStringValue_(f"{vm.time_display}  •  {vm.title}")
         title_lbl.setFont_(AppKit.NSFont.boldSystemFontOfSize_(14.5))
-        title_lbl.setTextColor_(Theme.TEXT)
+        title_lbl.setTextColor_(Theme.SUBTEXT0 if is_ignored else Theme.TEXT)
+        title_lbl.cell().setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+        title_lbl.setToolTip_(vm.title)
         title_lbl.setBezeled_(False)
         title_lbl.setDrawsBackground_(False)
         title_lbl.setEditable_(False)
@@ -226,9 +232,13 @@ class AgendaTabController(AppKit.NSObject):
         sub_str = vm.subtitle
         if vm.badge_text:
             sub_str = f"{sub_str}  •  {vm.badge_text}" if sub_str else vm.badge_text
+        if is_ignored:
+            sub_str = "  •  ".join(part for part in (t("agenda_ignored_badge"), sub_str) if part)
 
-        sub_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, h - 54, w - 275, 18))
+        sub_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, h - 54, text_w, 18))
         sub_lbl.setStringValue_(sub_str)
+        sub_lbl.cell().setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+        sub_lbl.setToolTip_(sub_str)
         sub_lbl.setFont_(AppKit.NSFont.systemFontOfSize_(11.5))
         sub_lbl.setTextColor_(Theme.SUBTEXT0)
         sub_lbl.setBezeled_(False)
@@ -296,6 +306,8 @@ class AgendaTabController(AppKit.NSObject):
             copy_btn.setTag_(idx)
             card.addSubview_(copy_btn)
 
+        self._add_ignore_button(card, vm, idx, w, h - 46, is_ignored)
+
         # Bill "Mark as Paid" button
         if vm.is_bill and not vm.is_paid:
             paid_x = 10
@@ -337,10 +349,15 @@ class AgendaTabController(AppKit.NSObject):
             icon_lbl.setAlphaValue_(0.7)
         card.addSubview_(icon_lbl)
 
-        title_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, 38, w - 275, 24))
+        is_ignored = not is_completed and self._is_ignored(vm)
+        text_w = w - 275 if is_completed else self._text_width(vm, w)
+
+        title_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, 38, text_w, 24))
         title_lbl.setStringValue_(f"{vm.time_display}  •  {vm.title}")
         title_lbl.setFont_(AppKit.NSFont.boldSystemFontOfSize_(14))
-        title_lbl.setTextColor_(Theme.SUBTEXT0 if is_completed else Theme.TEXT)
+        title_lbl.setTextColor_(Theme.SUBTEXT0 if is_completed or is_ignored else Theme.TEXT)
+        title_lbl.cell().setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+        title_lbl.setToolTip_(vm.title)
         title_lbl.setBezeled_(False)
         title_lbl.setDrawsBackground_(False)
         title_lbl.setEditable_(False)
@@ -349,9 +366,13 @@ class AgendaTabController(AppKit.NSObject):
         sub_str = vm.subtitle
         if vm.badge_text:
             sub_str = f"{sub_str}  •  {vm.badge_text}" if sub_str else vm.badge_text
+        if is_ignored:
+            sub_str = "  •  ".join(part for part in (t("agenda_ignored_badge"), sub_str) if part)
 
-        sub_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, 16, w - 275, 20))
+        sub_lbl = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(62, 16, text_w, 20))
         sub_lbl.setStringValue_(sub_str)
+        sub_lbl.cell().setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+        sub_lbl.setToolTip_(sub_str)
         sub_lbl.setFont_(AppKit.NSFont.systemFontOfSize_(11.5))
         sub_lbl.setTextColor_(Theme.OVERLAY0 if is_completed else Theme.SUBTEXT0)
         sub_lbl.setBezeled_(False)
@@ -393,6 +414,9 @@ class AgendaTabController(AppKit.NSObject):
             copy_btn.setTag_(idx)
             card.addSubview_(copy_btn)
 
+        if not is_completed:
+            self._add_ignore_button(card, vm, idx, w, 20, is_ignored)
+
         # Bill "Mark as Paid" button
         if vm.is_bill and not vm.is_paid:
             paid_btn = Theme.create_button(
@@ -411,6 +435,52 @@ class AgendaTabController(AppKit.NSObject):
             card.addSubview_(paid_btn)
 
         return card
+
+    @objc.python_method
+    def _is_ignored(self, vm) -> bool:
+        from core.services.reminder_engine import reminder_engine
+        return bool(vm.uid) and reminder_engine.is_ignored(vm.uid)
+
+    @objc.python_method
+    def _ignore_button_x(self, vm, w):
+        # Left of Copy + Join when the event has a link, otherwise flush right.
+        return w - 340 if vm.has_action else w - 108
+
+    @objc.python_method
+    def _text_width(self, vm, w):
+        return min(w - 275, self._ignore_button_x(vm, w) - 70)
+
+    @objc.python_method
+    def _add_ignore_button(self, card, vm, idx, w, y, is_ignored):
+        button = Theme.create_button(
+            AppKit.NSMakeRect(self._ignore_button_x(vm, w), y, 92, 34),
+            title=t("agenda_unignore") if is_ignored else t("banner_ignore"),
+            bg_color=Theme.SURFACE0,
+            text_color=Theme.TEXT,
+            border_color=Theme.SURFACE1,
+            corner_radius=8.0,
+            font_size=11.5,
+            bold=False
+        )
+        button.setTarget_(self)
+        button.setAction_("onToggleIgnore:")
+        button.setTag_(idx)
+        card.addSubview_(button)
+
+    def onToggleIgnore_(self, sender):
+        idx = sender.tag()
+        if not 0 <= idx < len(self._rendered_vms):
+            return
+        uid = self._rendered_vms[idx].uid
+        from core.services.reminder_engine import reminder_engine
+        from ui.common.banner_queue import banner_queue
+        if reminder_engine.is_ignored(uid):
+            reminder_engine.unignore_event(uid)
+        else:
+            reminder_engine.ignore_event(uid)
+            banner_queue.discard(uid)
+        if self.dashboard_controller and hasattr(self.dashboard_controller, "refresh_current_tab"):
+            self.dashboard_controller.refresh_current_tab()
 
     def onOpenMeetingUrl_(self, sender):
         idx = sender.tag()
@@ -457,8 +527,8 @@ class AgendaTabController(AppKit.NSObject):
             # Refresh agenda after short delay
             def _refresh():
                 time.sleep(0.5)
-                if self.dashboard_controller and hasattr(self.dashboard_controller, "invalidate_cache"):
+                if self.dashboard_controller and hasattr(self.dashboard_controller, "refresh_current_tab"):
                     AppKit.NSOperationQueue.mainQueue().addOperationWithBlock_(
-                        lambda: self.dashboard_controller.invalidate_cache()
+                        lambda: self.dashboard_controller.refresh_current_tab()
                     )
             threading.Thread(target=_refresh, daemon=True).start()

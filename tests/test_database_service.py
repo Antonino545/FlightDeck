@@ -1,6 +1,7 @@
 """
 Unit tests for DatabaseService SQLite storage engine.
 """
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import os
 import tempfile
 import unittest

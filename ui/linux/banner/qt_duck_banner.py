@@ -2,6 +2,7 @@ from __future__ import annotations
 import sys
 import os
 import math
+import logging
 import random
 import webbrowser
 from datetime import datetime
@@ -42,7 +43,7 @@ class QtDuckBannerWindow(QWidget):
     - Dual curved towing cables (red glowing during late mode)
     - Dynamic particle systems: Turbo Afterburner flames, engine exhaust smoke, and sparkles
     - Provider pill, classroom badge, live dynamic countdown pill
-    - Full action button bar (Pilot-themed gradient Action, "📍 I'm Here", "💤 5m", "⏭️ Skip")
+    - Full action button bar (Pilot-themed gradient Action, "📍 I'm Here", "🔕 Ignore")
     - Animated context-aware pilot speech bubble
     """
 
@@ -248,8 +249,7 @@ class QtDuckBannerWindow(QWidget):
         """Precomputes static details, pilot speech quotes, and countdown text."""
         # Static truncated title (sanitizing newlines/tabs)
         clean_title = " ".join(str(self.title or "").split())
-        max_chars = 34
-        self._cached_short_title = clean_title if len(clean_title) <= max_chars else clean_title[:max_chars - 3] + "..."
+        self._cached_short_title = clean_title
 
         # Static details string
         detail_text = ""
@@ -268,8 +268,7 @@ class QtDuckBannerWindow(QWidget):
             detail_text += f"  •  🏫 {clean_cls}"
         elif self.location:
             clean_loc = " ".join(str(self.location).split())
-            loc_short = clean_loc if len(clean_loc) <= 24 else clean_loc[:21] + "..."
-            detail_text += f"  •  📍 {loc_short}"
+            detail_text += f"  •  📍 {clean_loc}"
             if self.travel_time_minutes:
                 mode_icon = MODE_ICONS.get(self.transport_mode, "🚆")
                 dur_str = format_duration(self.travel_time_minutes)
@@ -398,34 +397,27 @@ class QtDuckBannerWindow(QWidget):
         btn_close_rect = QRectF(bx + self.CARD_W - 36.0, by + 10.0, 24.0, 24.0)
         btn_close_hit_rect = QRectF(bx + self.CARD_W - 44.0, by + 2.0, 40.0, 40.0)
 
-        # 4 Button Bar: [Action] [I'm Here] [Snooze 5m] [Snooze 15m / Skip]
+        # Button Bar: [Action] [I'm Here] ............ [Ignore]
         btn_h = 32.0
         btn_y = by + self.card_h - btn_h - 14.0
         is_stage_zero = (self.reminder_stage == 0)
 
         if self.is_bill:
-            # 2 Buttons for Bill: [Action / Pay (260px)] [✅ Mark Paid (227px)]
-            btn_action_rect = QRectF(bx + 18.0, btn_y, 260.0, btn_h)
-            btn_arrived_rect = QRectF(bx + 290.0, btn_y, 227.0, btn_h)
-            btn_snooze1_rect = QRectF(0, 0, 0, 0)
-            btn_snooze2_rect = QRectF(0, 0, 0, 0)
+            # 2 Buttons for Bill: [Action / Pay (210px)] [✅ Mark Paid (179px)]
+            btn_action_rect = QRectF(bx + 18.0, btn_y, 210.0, btn_h)
+            btn_arrived_rect = QRectF(bx + 238.0, btn_y, 179.0, btn_h)
         elif is_stage_zero:
             if self.has_maps_url:
                 if self.has_real_url:
-                    # 2 Buttons: [Action / Directions (260px)] [📍 I'm Here (227px)]
-                    btn_action_rect = QRectF(bx + 18.0, btn_y, 260.0, btn_h)
-                    btn_arrived_rect = QRectF(bx + 290.0, btn_y, 227.0, btn_h)
-                    btn_snooze1_rect = QRectF(0, 0, 0, 0)
+                    # 2 Buttons: [Action / Directions (210px)] [📍 I'm Here (179px)]
+                    btn_action_rect = QRectF(bx + 18.0, btn_y, 210.0, btn_h)
+                    btn_arrived_rect = QRectF(bx + 238.0, btn_y, 179.0, btn_h)
                 else:
                     # 1 Button: [📍 I'm Here (200px)]
                     btn_action_rect = QRectF(0, 0, 0, 0)
                     btn_arrived_rect = QRectF(bx + 18.0, btn_y, 200.0, btn_h)
-                    btn_snooze1_rect = QRectF(0, 0, 0, 0)
-                btn_snooze2_rect = QRectF(0, 0, 0, 0)
             else:
                 btn_arrived_rect = QRectF(0, 0, 0, 0)
-                btn_snooze1_rect = QRectF(0, 0, 0, 0)
-                btn_snooze2_rect = QRectF(0, 0, 0, 0)
                 if self.has_real_url:
                     # Online Meeting (Option A): Single prominent [🚀 JOIN NOW] action button
                     btn_action_rect = QRectF(bx + 18.0, btn_y, 220.0, btn_h)
@@ -434,17 +426,14 @@ class QtDuckBannerWindow(QWidget):
                     btn_action_rect = QRectF(bx + 18.0, btn_y, 220.0, btn_h)
         else:
             # Advance Flyby Reminder (Option A - Pure Ambient):
-            # - No Snooze or Skip buttons (ambient flyby auto-snoozes via reminder stages)
-            # - If meeting has real URL and maps: [Action (260px)] [📍 I'm Here (227px)]
+            # - If meeting has real URL and maps: [Action (210px)] [📍 I'm Here (179px)]
             # - If meeting has only real URL: [Action (220px)]
             # - If travel/maps only: [📍 I'm Here (200px)]
             # - General event: no bottom buttons at all
-            btn_snooze1_rect = QRectF(0, 0, 0, 0)
-            btn_snooze2_rect = QRectF(0, 0, 0, 0)
 
             if self.has_real_url and self.has_maps_url:
-                btn_action_rect = QRectF(bx + 18.0, btn_y, 260.0, btn_h)
-                btn_arrived_rect = QRectF(bx + 290.0, btn_y, 227.0, btn_h)
+                btn_action_rect = QRectF(bx + 18.0, btn_y, 210.0, btn_h)
+                btn_arrived_rect = QRectF(bx + 238.0, btn_y, 179.0, btn_h)
             elif self.has_real_url:
                 btn_action_rect = QRectF(bx + 18.0, btn_y, 220.0, btn_h)
                 btn_arrived_rect = QRectF(0, 0, 0, 0)
@@ -460,8 +449,7 @@ class QtDuckBannerWindow(QWidget):
             "close_hit": btn_close_hit_rect,
             "action": btn_action_rect,
             "arrived": btn_arrived_rect,
-            "snooze1": btn_snooze1_rect,
-            "snooze2": btn_snooze2_rect,
+            "ignore": QRectF(bx + self.CARD_W - 108.0, btn_y, 90.0, btn_h),
             "card": QRectF(bx, by, self.CARD_W, self.card_h)
         }
 
@@ -530,11 +518,8 @@ class QtDuckBannerWindow(QWidget):
         elif rects["arrived"].contains(pos):
             self.hovered_button = "arrived"
             self.is_paused = True
-        elif rects["snooze1"].contains(pos):
-            self.hovered_button = "snooze1"
-            self.is_paused = True
-        elif rects["snooze2"].contains(pos):
-            self.hovered_button = "snooze2"
+        elif rects["ignore"].contains(pos):
+            self.hovered_button = "ignore"
             self.is_paused = True
         elif rects["card"].contains(pos):
             self.hovered_button = "card"
@@ -546,7 +531,7 @@ class QtDuckBannerWindow(QWidget):
             self.hovered_button = None
             self.is_paused = False
 
-        interactive = {"close", "action", "arrived", "snooze1", "snooze2", "plane"}
+        interactive = {"close", "action", "arrived", "ignore", "plane"}
         cursor_shape = (
             Qt.CursorShape.PointingHandCursor
             if self.hovered_button in interactive
@@ -597,10 +582,8 @@ class QtDuckBannerWindow(QWidget):
             self.pressed_button = "action"
         elif rects["arrived"].contains(pos):
             self.pressed_button = "arrived"
-        elif rects["snooze1"].contains(pos):
-            self.pressed_button = "snooze1"
-        elif rects["snooze2"].contains(pos):
-            self.pressed_button = "snooze2"
+        elif rects["ignore"].contains(pos):
+            self.pressed_button = "ignore"
         elif rects["card"].contains(pos):
             self.pressed_button = "card"
         elif plane_rect.contains(pos):
@@ -665,43 +648,21 @@ class QtDuckBannerWindow(QWidget):
                     pass
                 if meeting_id:
                     try:
+                        from core.services.reminder_engine import reminder_engine
+                        reminder_engine.mark_arrived(meeting_id)
                         from core.services.event_bus import event_bus
                         event_bus.publish("MARK_ARRIVED", meeting_id=meeting_id)
                     except Exception:
                         pass
             self._dismiss()
-        elif clicked == "snooze1" and rects["snooze1"].contains(pos):
+        elif clicked == "ignore" and rects["ignore"].contains(pos):
             try:
+                from core.services.reminder_engine import reminder_engine
+                reminder_engine.ignore_event(meeting_id)
                 from core.services.state_store import banner_history_store
-                banner_history_store.record_action(meeting_id, "snoozed" if self.reminder_stage != 0 else "arrived")
-            except Exception:
-                pass
-            if self.reminder_stage == 0:
-                if meeting_id:
-                    try:
-                        from core.services.event_bus import event_bus
-                        event_bus.publish("MARK_ARRIVED", meeting_id=meeting_id)
-                    except Exception:
-                        pass
-            else:
-                try:
-                    from core.services.event_bus import event_bus
-                    event_bus.publish("SNOOZE_REMINDER", seconds=300)
-                except Exception:
-                    pass
-            self._dismiss()
-        elif clicked == "snooze2" and rects["snooze2"].contains(pos):
-            try:
-                from core.services.state_store import banner_history_store
-                banner_history_store.record_action(meeting_id, "arrived")
-            except Exception:
-                pass
-            if meeting_id:
-                try:
-                    from core.services.event_bus import event_bus
-                    event_bus.publish("MARK_ARRIVED", meeting_id=meeting_id)
-                except Exception:
-                    pass
+                banner_history_store.record_action(meeting_id, "ignored")
+            except Exception as e:
+                logging.getLogger("FlightDeck.QtBanner").error(f"Error ignoring event: {e}")
             self._dismiss()
         elif (clicked in ["card", "plane"]) and (rects["card"].contains(pos) or plane_rect.contains(pos)):
             try:
@@ -784,7 +745,7 @@ class QtDuckBannerWindow(QWidget):
         # 8. Event Title & Details
         self._draw_event_details(p, bx, by, bw, bh)
 
-        # 9. Action Buttons Bar ([Action] [📍 I'm Here] [💤 Snooze])
+        # 9. Action Buttons Bar ([Action] [📍 I'm Here] [🔕 Ignore])
         self._draw_buttons_bar(p, bx, by, palette)
 
         # 10. Draw Pilot Vehicle & Character with Dynamic Pitch Rotation
@@ -966,14 +927,18 @@ class QtDuckBannerWindow(QWidget):
         p.setPen(Qt.GlobalColor.white)
         tf = QFont("Inter, Arial", 12, QFont.Weight.Bold)
         p.setFont(tf)
-        title_rect = QRectF(bx + 18.0, by + 36.0, bw - 36.0, 20.0)
+        # The slim card has the Ignore button level with the text.
+        text_w = bw - 36.0 - (100.0 if self.is_slim else 0.0)
+        clean_title = p.fontMetrics().elidedText(clean_title, Qt.TextElideMode.ElideRight, int(text_w))
+        title_rect = QRectF(bx + 18.0, by + 36.0, text_w, 20.0)
         p.drawText(title_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextSingleLine, clean_title)
 
         # Subtitle details
         p.setPen(QColor(184, 194, 224))
         sf = QFont("Inter, Arial", 10)
         p.setFont(sf)
-        sub_rect = QRectF(bx + 18.0, by + 58.0, bw - 36.0, 18.0)
+        clean_detail = p.fontMetrics().elidedText(clean_detail, Qt.TextElideMode.ElideRight, int(text_w))
+        sub_rect = QRectF(bx + 18.0, by + 58.0, text_w, 18.0)
         p.drawText(sub_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextSingleLine, clean_detail)
 
     def _draw_buttons_bar(self, p: QPainter, bx: float, by: float, palette: Dict[str, Any]):
@@ -1050,49 +1015,15 @@ class QtDuckBannerWindow(QWidget):
             p.setFont(QFont("Inter, Arial", 9, QFont.Weight.Bold))
             p.drawText(btn_arr_rect, Qt.AlignmentFlag.AlignCenter, arr_text)
 
-        # 3. Snooze / Acknowledge Buttons
-        is_stage_zero = (self.reminder_stage == 0)
-
-        def _draw_snooze_btn(btn_key: str, rect: QRectF, text_str: str):
-            if rect.width() == 0:
-                return
-            is_pressed = (self.pressed_button == btn_key)
-            is_hovered = (self.hovered_button == btn_key)
-
-            if is_stage_zero:
-                # "✅ Got it" blue glass styling
-                if is_pressed:
-                    fill = QColor(46, 102, 166, 242)
-                elif is_hovered:
-                    fill = QColor(38, 122, 204, 230)
-                else:
-                    fill = QColor(26, 77, 140, 217)
-                border = QColor(77, 166, 255, 128)
-                txt_col = Qt.GlobalColor.white
-            else:
-                # "💤 Snooze" slate glass styling
-                if is_pressed:
-                    fill = QColor(77, 82, 112, 242)
-                elif is_hovered:
-                    fill = QColor(56, 64, 92, 230)
-                else:
-                    fill = QColor(38, 43, 64, 217)
-                border = QColor(255, 255, 255, 41)
-                txt_col = QColor(184, 194, 224)
-
-            p.setBrush(fill)
-            p.setPen(QPen(border, 1.0))
-            p.drawRoundedRect(rect, 9.0, 9.0)
-
-            p.setPen(txt_col)
-            p.setFont(QFont("Inter, Arial", 9, QFont.Weight.Bold))
-            p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text_str)
-
-        if is_stage_zero:
-            _draw_snooze_btn("snooze1", rects["snooze1"], t("banner_got_it"))
-        else:
-            _draw_snooze_btn("snooze1", rects["snooze1"], "💤 5m")
-            _draw_snooze_btn("snooze2", rects["snooze2"], "⏭️ Skip")
+        # Ignore Button (silences this event for the rest of today)
+        ignore_rect = rects["ignore"]
+        ignore_active = self.pressed_button == "ignore" or self.hovered_button == "ignore"
+        p.setBrush(QColor(56, 64, 92, 230) if ignore_active else QColor(38, 43, 64, 217))
+        p.setPen(QPen(QColor(255, 255, 255, 41), 1.0))
+        p.drawRoundedRect(ignore_rect, 9.0, 9.0)
+        p.setPen(QColor(184, 194, 224))
+        p.setFont(QFont("Inter, Arial", 9, QFont.Weight.Bold))
+        p.drawText(ignore_rect, Qt.AlignmentFlag.AlignCenter, t("banner_ignore"))
 
     def _draw_pilot_speech_bubble(self, p: QPainter, px: float, py: float, card_right_x: float):
         """Draws an animated floating speech bubble pointing directly at the pilot, kept strictly clear of the card close button."""

@@ -1,3 +1,5 @@
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
+import json
 import unittest
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone
@@ -66,6 +68,27 @@ class TestNotificationService(unittest.TestCase):
         self.assertEqual(received[0]["stage"], 5)
         self.assertEqual(received[0]["event_dict"]["title"], "Standup")
 
+    def test_mascot_banner_provider_fails_without_a_consumer(self):
+        provider = MascotBannerProvider(bus=self.bus)
+        notification = ReminderNotification(id="unhandled", title="Standup", body="Starts soon")
+
+        self.assertFalse(provider.send(notification))
+
+        def broken_consumer(**kwargs):
+            raise RuntimeError("Banner dispatch failed")
+
+        self.bus.subscribe("REMINDER_TRIGGERED", broken_consumer)
+        self.assertFalse(provider.send(notification))
+
+    def test_notification_service_falls_back_when_banner_has_no_consumer(self):
+        service = NotificationService(config=self.config, bus=self.bus)
+        notification = ReminderNotification(id="fallback", title="Standup", body="Starts soon")
+        with patch.object(service.system_provider, "is_available", return_value=True), patch.object(
+            service.system_provider, "send", return_value=True
+        ) as fallback_send:
+            self.assertTrue(service.notify(notification))
+        fallback_send.assert_called_once_with(notification)
+
     @patch("subprocess.run")
     def test_system_notification_provider_macos(self, mock_run):
         mock_run.return_value = MagicMock(returncode=0)
@@ -108,6 +131,24 @@ class TestNotificationService(unittest.TestCase):
             args = mock_run.call_args[0][0]
             self.assertEqual(args[0], "notify-send")
             self.assertEqual(args[1], "Team Huddle")
+
+    @patch("subprocess.run")
+    def test_system_notification_provider_windows_passes_calendar_text_as_data(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0)
+        provider = SystemNotificationProvider()
+        title = "O'Brien \"Planning\" \\ 🛫"
+        body = "Line one\nLine two; $env:PATH; Write-Output 'literal'"
+        notification = ReminderNotification(id="win-data", title=title, body=body)
+
+        with patch("sys.platform", "win32"):
+            self.assertTrue(provider.send(notification))
+
+        args = mock_run.call_args.args[0]
+        self.assertEqual(args[:3], ["powershell", "-NoProfile", "-NonInteractive"])
+        self.assertIn("ConvertFrom-Json", args[-1])
+        self.assertNotIn(title, args[-1])
+        self.assertNotIn(body, args[-1])
+        self.assertEqual(json.loads(mock_run.call_args.kwargs["input"]), {"title": title, "body": body})
 
     def test_composite_notification_provider_fallback(self):
         failing_primary = MagicMock()

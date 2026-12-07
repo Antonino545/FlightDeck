@@ -23,34 +23,27 @@ class BannerLayout:
         btn_close_rect = AppKit.NSMakeRect(banner_x + self.banner_w - 36, banner_y + self.banner_h - 34, 24, 24)
         btn_close_hit_rect = AppKit.NSMakeRect(banner_x + self.banner_w - 44, banner_y + self.banner_h - 44, 40, 40)
 
-        # 4 Button Bar: [Action] [I'm Here] [Snooze 5m] [Skip]
+        # Button Bar: [Action] [I'm Here] ............ [Ignore]
         btn_h = 32.0
         btn_y = banner_y + 14.0
         is_stage_zero = (reminder_stage == 0)
 
         if is_bill:
-            # 2 Buttons for Bill: [Action / Pay (260px)] [✅ Mark Paid (227px)]
-            btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 260, btn_h)
-            btn_arrived_rect = AppKit.NSMakeRect(banner_x + 290, btn_y, 227, btn_h)
-            btn_snooze1_rect = AppKit.NSMakeRect(0, 0, 0, 0)
-            btn_snooze2_rect = AppKit.NSMakeRect(0, 0, 0, 0)
+            # 2 Buttons for Bill: [Action / Pay (210px)] [✅ Mark Paid (179px)]
+            btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 210, btn_h)
+            btn_arrived_rect = AppKit.NSMakeRect(banner_x + 238, btn_y, 179, btn_h)
         elif is_stage_zero:
             if has_maps_url:
                 if has_real_url:
-                    # 2 Buttons: [Action / Directions (260px)] [📍 I'm Here (227px)] (Got it is redundant and removed)
-                    btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 260, btn_h)
-                    btn_arrived_rect = AppKit.NSMakeRect(banner_x + 290, btn_y, 227, btn_h)
-                    btn_snooze1_rect = AppKit.NSMakeRect(0, 0, 0, 0)
+                    # 2 Buttons: [Action / Directions (210px)] [📍 I'm Here (179px)]
+                    btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 210, btn_h)
+                    btn_arrived_rect = AppKit.NSMakeRect(banner_x + 238, btn_y, 179, btn_h)
                 else:
                     # 1 Button: [📍 I'm Here (200px)]
                     btn_action_rect = AppKit.NSMakeRect(0, 0, 0, 0)
                     btn_arrived_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 200, btn_h)
-                    btn_snooze1_rect = AppKit.NSMakeRect(0, 0, 0, 0)
-                btn_snooze2_rect = AppKit.NSMakeRect(0, 0, 0, 0)
             else:
                 btn_arrived_rect = AppKit.NSMakeRect(0, 0, 0, 0)
-                btn_snooze1_rect = AppKit.NSMakeRect(0, 0, 0, 0)
-                btn_snooze2_rect = AppKit.NSMakeRect(0, 0, 0, 0)
                 if has_real_url:
                     # Online Meeting (Option A): Single prominent [🚀 JOIN NOW] action button
                     btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 220, btn_h)
@@ -59,17 +52,14 @@ class BannerLayout:
                     btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 220, btn_h)
         else:
             # Advance Flyby Reminder (Option A - Pure Ambient):
-            # - No Snooze or Skip buttons (ambient flyby auto-snoozes via reminder stages)
-            # - If meeting has real URL and maps: [Action (260px)] [📍 I'm Here (227px)]
+            # - If meeting has real URL and maps: [Action (210px)] [📍 I'm Here (179px)]
             # - If meeting has only real URL: [Action (220px)]
             # - If travel/maps only: [📍 I'm Here (200px)]
             # - General event: no bottom buttons at all
-            btn_snooze1_rect = AppKit.NSMakeRect(0, 0, 0, 0)
-            btn_snooze2_rect = AppKit.NSMakeRect(0, 0, 0, 0)
 
             if has_real_url and has_maps_url:
-                btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 260, btn_h)
-                btn_arrived_rect = AppKit.NSMakeRect(banner_x + 290, btn_y, 227, btn_h)
+                btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 210, btn_h)
+                btn_arrived_rect = AppKit.NSMakeRect(banner_x + 238, btn_y, 179, btn_h)
             elif has_real_url:
                 btn_action_rect = AppKit.NSMakeRect(banner_x + 18, btn_y, 220, btn_h)
                 btn_arrived_rect = AppKit.NSMakeRect(0, 0, 0, 0)
@@ -85,8 +75,7 @@ class BannerLayout:
             "close_hit": btn_close_hit_rect,
             "action": btn_action_rect,
             "arrived": btn_arrived_rect,
-            "snooze1": btn_snooze1_rect,
-            "snooze2": btn_snooze2_rect,
+            "ignore": AppKit.NSMakeRect(banner_x + self.banner_w - 108, btn_y, 90, btn_h),
             "card": AppKit.NSMakeRect(banner_x, banner_y, self.banner_w, self.banner_h)
         }
 

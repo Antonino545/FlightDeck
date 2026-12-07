@@ -112,7 +112,7 @@ class FlightDeckTrayApp:
 
         if today_up:
             nx = today_up[0]
-            st = nx.start_time.strftime("%H:%M") if nx.start_time else "--:--"
+            st = nx.start_time.astimezone().strftime("%H:%M") if nx.start_time else "--:--"
             m_title = (nx.title or "Event").strip()
             p_type = getattr(nx, "pilot_type", "duck")
             icon_prefix = icon_map.get(p_type, "🦆")
@@ -142,7 +142,7 @@ class FlightDeckTrayApp:
                 menu.addAction(header_today)
 
                 for m in today_up[1:6]:
-                    ev_st = m.start_time.strftime("%H:%M") if m.start_time else "--:--"
+                    ev_st = m.start_time.astimezone().strftime("%H:%M") if m.start_time else "--:--"
                     ev_type = getattr(m, "pilot_type", "duck")
                     ev_icon = icon_map.get(ev_type, "🦆")
                     ev_title = (getattr(m, "title", "Event") or "Event").strip()
@@ -177,7 +177,7 @@ class FlightDeckTrayApp:
             menu.addAction(header_tmrw)
 
             for m in tomorrow_up[:5]:
-                ev_st = m.start_time.strftime("%H:%M") if m.start_time else "--:--"
+                ev_st = m.start_time.astimezone().strftime("%H:%M") if m.start_time else "--:--"
                 ev_type = getattr(m, "pilot_type", "duck")
                 ev_icon = icon_map.get(ev_type, "🦆")
                 ev_title = (getattr(m, "title", "Event") or "Event").strip()

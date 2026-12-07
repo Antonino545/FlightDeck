@@ -224,6 +224,10 @@ class DatabaseService:
         cursor = conn.execute("SELECT key FROM notified_stages;")
         return {row["key"] for row in cursor.fetchall()}
 
+    def has_notified_key(self, key: str) -> bool:
+        conn = self._get_connection()
+        return conn.execute("SELECT 1 FROM notified_stages WHERE key = ?;", (key,)).fetchone() is not None
+
     def record_notified_key(self, key: str, notified_at: Optional[str] = None) -> None:
         ts = notified_at or datetime.now(timezone.utc).isoformat()
         with self._write_lock, self._get_connection() as conn:
@@ -292,6 +296,13 @@ class DatabaseService:
                 VALUES (?, ?, ?, ?, ?, ?, ?);
             """, (event_id, title, stage, pilot_type, provider, status, now_iso))
             return cursor.lastrowid
+
+    def update_banner_history_status(self, event_id: str, status: str) -> None:
+        with self._write_lock, self._get_connection() as conn:
+            conn.execute("""
+                UPDATE banner_history SET status = ?
+                WHERE id = (SELECT id FROM banner_history WHERE event_id = ? ORDER BY id DESC LIMIT 1);
+            """, (status, event_id))
 
     def get_banner_history(self, limit: int = 100) -> List[Dict[str, Any]]:
         conn = self._get_connection()
