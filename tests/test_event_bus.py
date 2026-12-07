@@ -1,3 +1,4 @@
+import tests  # noqa: F401  (isolates user data; must precede core/ui imports)
 import unittest
 from core.services.event_bus import EventBus
 
@@ -12,9 +13,19 @@ class TestEventBus(unittest.TestCase):
             received.append(msg)
 
         self.bus.subscribe("TEST_EVENT", on_event)
-        self.bus.publish("TEST_EVENT", msg="hello world")
+        delivered = self.bus.publish("TEST_EVENT", msg="hello world")
 
         self.assertEqual(received, ["hello world"])
+        self.assertTrue(delivered)
+
+    def test_publish_reports_missing_or_failing_consumers(self):
+        self.assertFalse(self.bus.publish("NO_CONSUMER"))
+
+        def broken_handler():
+            raise RuntimeError("Failure in handler")
+
+        self.bus.subscribe("FAILED_EVENT", broken_handler)
+        self.assertFalse(self.bus.publish("FAILED_EVENT"))
 
     def test_unsubscribe(self):
         received = []
@@ -40,8 +51,9 @@ class TestEventBus(unittest.TestCase):
         self.bus.subscribe("TEST_ERROR", good_handler)
 
         # Should not raise exception
-        self.bus.publish("TEST_ERROR")
+        delivered = self.bus.publish("TEST_ERROR")
         self.assertEqual(received, ["ok"])
+        self.assertTrue(delivered)
 
 if __name__ == "__main__":
     unittest.main()

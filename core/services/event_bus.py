@@ -36,18 +36,22 @@ class EventBus:
                 self._subscribers[event_name].remove(handler)
                 logger.debug("Unsubscribed %s from '%s'.", getattr(handler, "__qualname__", repr(handler)), event_name)
 
-    def publish(self, event_name: str, **kwargs) -> None:
-        """Dispatch event to all registered subscribers."""
+    def publish(self, event_name: str, **kwargs) -> bool:
+        """Dispatch event and report whether any subscriber handled it."""
         with self._sub_lock:
             handlers = list(self._subscribers.get(event_name, []))
 
         logger.debug("Publishing '%s' to %d handlers with payload keys=%s.", event_name, len(handlers), sorted(kwargs))
 
+        delivered = False
         for handler in handlers:
             try:
                 handler(**kwargs)
+                delivered = True
             except Exception as e:
                 logger.error(f"Error in EventBus handler for '{event_name}': {e}", exc_info=True)
+
+        return delivered
 
     def clear(self) -> None:
         """Clear all subscriptions (primarily used for unit tests)."""
