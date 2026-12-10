@@ -449,9 +449,8 @@ class QtUpdateBannerWindow(QWidget):
         self._timer.stop()
         self._set_cursor_shape(Qt.CursorShape.ArrowCursor)
         self.close()
-        from .qt_banner import _active_banners
-        if self in _active_banners:
-            _active_banners.remove(self)
+        from .qt_banner import release_banner
+        release_banner(self)
         app = QApplication.instance()
         if app and "--test" in sys.argv:
             app.quit()

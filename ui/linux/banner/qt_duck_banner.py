@@ -650,6 +650,8 @@ class QtDuckBannerWindow(QWidget):
                     try:
                         from core.services.reminder_engine import reminder_engine
                         reminder_engine.mark_arrived(meeting_id)
+                        from ui.common.banner_queue import banner_queue
+                        banner_queue.discard(meeting_id)
                         from core.services.event_bus import event_bus
                         event_bus.publish("MARK_ARRIVED", meeting_id=meeting_id)
                     except Exception:
@@ -661,6 +663,8 @@ class QtDuckBannerWindow(QWidget):
                 reminder_engine.ignore_event(meeting_id)
                 from core.services.state_store import banner_history_store
                 banner_history_store.record_action(meeting_id, "ignored")
+                from ui.common.banner_queue import banner_queue
+                banner_queue.discard(meeting_id)
             except Exception as e:
                 logging.getLogger("FlightDeck.QtBanner").error(f"Error ignoring event: {e}")
             self._dismiss()
@@ -1082,9 +1086,8 @@ class QtDuckBannerWindow(QWidget):
         self._timer.stop()
         self._set_cursor_shape(Qt.CursorShape.ArrowCursor)
         self.close()
-        from .qt_banner import _active_banners
-        if self in _active_banners:
-            _active_banners.remove(self)
+        from .qt_banner import release_banner
+        release_banner(self)
         app = QApplication.instance()
         if app and "--test" in sys.argv:
             app.quit()

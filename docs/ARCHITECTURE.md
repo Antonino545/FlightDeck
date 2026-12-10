@@ -150,7 +150,7 @@ Cross-platform presentation layer structured by operating system:
     - `hangar_tab.py`: Pilot selection, mascot workshop, category filtering, live alert preview mockup simulator, and Dual-Tier keyword management deck ("a scomparsa" collapsible presets and top-level custom triggers).
     - `settings_tab.py`: High-level coordinator featuring a modern Two-Pane Sidebar Navigation layout (Left: Category navigation sidebar; Right: Dedicated card scroll pane).
     - `settings/`: Decomposed sub-card widgets (`timing_card.py`, `eta_card.py`, `arrival_card.py`, `calendars_card.py`, `system_card.py`).
-  - **`banner/`**: PyQt6 Wayland/X11 animated overlay banner (`qt_duck_banner.py`) with dynamic pitch rotation and software update banners (`qt_update_banner.py`), managed via `qt_banner.py` and a dedicated XCB helper process (`qt_banner_helper.py`) for Wayland environments.
+  - **`banner/`**: PyQt6 Wayland/X11 animated overlay banner (`qt_duck_banner.py`) with dynamic pitch rotation and software update banners (`qt_update_banner.py`), the compact quiet reminder (`qt_quiet_banner.py`, Qt twin of `quiet_banner_view.py`), managed via `qt_banner.py` (which queues banners through `ui/common/banner_queue.py`, like macOS) and a dedicated XCB helper process (`qt_banner_helper.py`) for Wayland environments.
   - **`banner/renderers/`**: Pixel-identical PyQt6 vector renderers with multiplatform parity to macOS Quartz 2D.
 - **`ui/app_launcher.py`**: Platform-aware UI dispatcher and entrypoint.
 
