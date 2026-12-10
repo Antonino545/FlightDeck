@@ -162,9 +162,12 @@ def _run_xcb_helper(event_data: Dict[str, Any]) -> None:
             cwd=project_root,
             env=env,
             stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
         )
         _xcb_helper_process = helper
+        # Actions such as "install update" must run here, not in the short-lived helper.
+        from .helper_bridge import watch_helper
+        watch_helper(helper)
         payload = json.dumps(event_data, default=_json_default).encode("utf-8")
         helper.stdin.write(payload)
         helper.stdin.close()
