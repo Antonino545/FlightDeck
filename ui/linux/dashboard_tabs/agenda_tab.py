@@ -93,14 +93,17 @@ class QtAgendaTab(QWidget):
         info_box = QVBoxLayout(info_widget)
         info_box.setSpacing(2)
 
+        is_ignored = self._is_ignored(vm)
         t_l = QLabel(f"{vm.time_display}  •  {vm.title}", card)
-        t_l.setStyleSheet("font-size: 15px; font-weight: 700; color: #cdd6f4; border: none; background: transparent;")
+        title_color = "#a6adc8" if is_ignored else "#cdd6f4"
+        t_l.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {title_color}; border: none; background: transparent;")
 
         sub_txt = vm.subtitle
         if vm.badge_text:
             color = vm.badge_color or "#a6e3a1"
             badge_span = f"<span style='color:{color}; font-weight:bold;'>{vm.badge_text}</span>"
             sub_txt = f"{sub_txt}  •  {badge_span}" if sub_txt else badge_span
+        sub_txt = self._with_ignored_badge(sub_txt, is_ignored)
 
         s_l = QLabel(sub_txt, card)
         s_l.setStyleSheet("font-size: 12px; color: #a6adc8; border: none; background: transparent;")
@@ -221,7 +224,8 @@ class QtAgendaTab(QWidget):
         info_box = QVBoxLayout(info_widget)
         info_box.setSpacing(2)
 
-        title_color = "#a6adc8" if is_completed else "#cdd6f4"
+        is_ignored = not is_completed and self._is_ignored(vm)
+        title_color = "#a6adc8" if is_completed or is_ignored else "#cdd6f4"
         t_l = QLabel(f"{vm.time_display}  •  {vm.title}", card)
         t_l.setObjectName("CardTitle")
         t_l.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {title_color}; border: none; background: transparent;")
@@ -231,6 +235,7 @@ class QtAgendaTab(QWidget):
             color = vm.badge_color or ("#6c7086" if is_completed else "#a6e3a1")
             badge_span = f"<span style='color:{color}; font-weight:bold;'>{vm.badge_text}</span>"
             sub_txt = f"{sub_txt}  •  {badge_span}" if sub_txt else badge_span
+        sub_txt = self._with_ignored_badge(sub_txt, is_ignored)
 
         s_l = QLabel(sub_txt, card)
         s_l.setObjectName("CardSub")
@@ -296,6 +301,19 @@ class QtAgendaTab(QWidget):
 
         return card
 
+    @staticmethod
+    def _is_ignored(vm: AgendaEventVM) -> bool:
+        from core.services.reminder_engine import reminder_engine
+        return bool(vm.uid) and reminder_engine.is_ignored(vm.uid)
+
+    @staticmethod
+    def _with_ignored_badge(sub_txt: str, is_ignored: bool) -> str:
+        """Prefixes the subtitle with the "Ignored" badge, as on macOS."""
+        if not is_ignored:
+            return sub_txt
+        badge = f"<b>{t('agenda_ignored_badge')}</b>"
+        return f"{badge}  •  {sub_txt}" if sub_txt else badge
+
     def _create_ignore_button(self, vm: AgendaEventVM, parent: QWidget) -> QPushButton:
         from core.services.reminder_engine import reminder_engine
         ignored = bool(vm.uid) and reminder_engine.is_ignored(vm.uid)
@@ -318,6 +336,8 @@ class QtAgendaTab(QWidget):
                 reminder_engine.unignore_event(uid)
             else:
                 reminder_engine.ignore_event(uid)
+                from ui.common.banner_queue import banner_queue
+                banner_queue.discard(uid)
             QTimer.singleShot(0, self.refresh_agenda)
 
         button.clicked.connect(_toggle)
