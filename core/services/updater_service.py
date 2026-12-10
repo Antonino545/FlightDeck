@@ -162,6 +162,51 @@ class UpdaterService:
         """Returns True if latest_v is strictly greater than current_v."""
         return self.parse_semver(latest_v) > self.parse_semver(current_v)
 
+    def _fetch_release_info(self) -> Dict[str, Any]:
+        """Queries GitHub for the latest release. No side effects: raises on network errors."""
+        is_windows = sys.platform == "win32"
+        # On Windows, query releases list to find the latest release containing an executable (.exe) installer
+        if is_windows:
+            url = f"https://api.github.com/repos/{self.repo}/releases?per_page=20"
+        else:
+            url = f"https://api.github.com/repos/{self.repo}/releases/latest"
+
+        req = urllib.request.Request(url, headers={
+            "User-Agent": f"FlightDeck-Updater/{self.current_version}",
+            "Accept": "application/vnd.github.v3+json"
+        })
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            raw_data = json.loads(resp.read().decode("utf-8"))
+
+        if is_windows:
+            if isinstance(raw_data, list):
+                data = self._find_windows_release(raw_data)
+                if not data and raw_data:
+                    data = raw_data[0]
+            else:
+                data = raw_data
+        else:
+            data = raw_data[0] if isinstance(raw_data, list) and raw_data else raw_data
+
+        if not data:
+            data = {}
+
+        tag_name = data.get("tag_name", "")
+        has_update = self.is_newer_version(tag_name, self.current_version) if tag_name else False
+
+        release_info = {
+            "has_update": has_update,
+            "version": tag_name.lstrip("vV"),
+            "tag_name": tag_name,
+            "name": data.get("name", tag_name),
+            "body": data.get("body", ""),
+            "html_url": data.get("html_url", ""),
+            "assets": data.get("assets", []),
+            "published_at": data.get("published_at", "")
+        }
+        self.latest_release_info = release_info
+        return release_info
+
     def check_for_updates(self, background: bool = True, manual: bool = False) -> Optional[Dict[str, Any]]:
         """Queries GitHub Releases API for the latest release."""
         if self.is_checking:
@@ -173,47 +218,9 @@ class UpdaterService:
         def _worker():
             self.is_checking = True
             try:
-                is_windows = sys.platform == "win32"
-                # On Windows, query releases list to find the latest release containing an executable (.exe) installer
-                if is_windows:
-                    url = f"https://api.github.com/repos/{self.repo}/releases?per_page=20"
-                else:
-                    url = f"https://api.github.com/repos/{self.repo}/releases/latest"
-
-                req = urllib.request.Request(url, headers={
-                    "User-Agent": f"FlightDeck-Updater/{self.current_version}",
-                    "Accept": "application/vnd.github.v3+json"
-                })
-                with urllib.request.urlopen(req, timeout=12) as resp:
-                    raw_data = json.loads(resp.read().decode("utf-8"))
-
-                if is_windows:
-                    if isinstance(raw_data, list):
-                        data = self._find_windows_release(raw_data)
-                        if not data and raw_data:
-                            data = raw_data[0]
-                    else:
-                        data = raw_data
-                else:
-                    data = raw_data[0] if isinstance(raw_data, list) and raw_data else raw_data
-
-                if not data:
-                    data = {}
-
-                tag_name = data.get("tag_name", "")
-                has_update = self.is_newer_version(tag_name, self.current_version) if tag_name else False
-
-                release_info = {
-                    "has_update": has_update,
-                    "version": tag_name.lstrip("vV"),
-                    "tag_name": tag_name,
-                    "name": data.get("name", tag_name),
-                    "body": data.get("body", ""),
-                    "html_url": data.get("html_url", ""),
-                    "assets": data.get("assets", []),
-                    "published_at": data.get("published_at", "")
-                }
-                self.latest_release_info = release_info
+                release_info = self._fetch_release_info()
+                tag_name = release_info["tag_name"]
+                has_update = release_info["has_update"]
                 logger.debug("Update check completed: latest=%s has_update=%s.", tag_name, has_update)
                 if has_update:
                     logger.info(f"🚀 New FlightDeck update found: {tag_name} (Current: {self.current_version})")
@@ -298,12 +305,24 @@ class UpdaterService:
             return False
 
         def _worker():
-            if not self.latest_release_info or not self.latest_release_info.get("assets"):
-                info = self.check_for_updates(background=False)
-                if not info or not info.get("has_update"):
-                    return False
+            # Always ask GitHub again: a cached result can be hours old and point at an
+            # older release than the one now published.
+            try:
+                release_info = self._fetch_release_info()
+            except Exception as e:
+                logger.warning(f"Update aborted: could not reach GitHub ({e}).")
+                event_bus.publish("UPDATE_FAILED", error=str(e))
+                return False
+            if not release_info.get("has_update"):
+                logger.info(
+                    "Update skipped: latest release %s is not newer than installed %s.",
+                    release_info.get("tag_name") or "?", self.current_version,
+                )
+                event_bus.publish("UPDATE_CHECK_COMPLETE", has_update=False, current_version=self.current_version)
+                return False
+            logger.info("Installing FlightDeck %s (current: %s).", release_info["tag_name"], self.current_version)
 
-            asset = self.get_platform_asset(self.latest_release_info["assets"])
+            asset = self.get_platform_asset(release_info["assets"])
             if not asset or not asset.get("browser_download_url"):
                 logger.error("No compatible release asset found for current OS.")
                 event_bus.publish("UPDATE_FAILED", error="No compatible release asset found for current OS.")
@@ -439,19 +458,39 @@ class UpdaterService:
             time.sleep(0.5)
 
             # 4. Relaunch cleanly once the current PID exits
-            current_pid = os.getpid()
-            relaunch_cmd = (
-                f"tail --pid={current_pid} -f /dev/null 2>/dev/null || sleep 1.2; "
-                f"sleep 0.5; "
-                f"open -n \"{app_dest}\" &"
-            )
-            subprocess.Popen(["bash", "-c", relaunch_cmd], start_new_session=True)
-            os._exit(0)
+            self._relaunch_after_exit(f'open -n "{app_dest}"')
             return True
         except Exception as e:
             logger.error(f"macOS update installation failed: {e}")
             event_bus.publish("UPDATE_FAILED", error=str(e))
             return False
+
+    @staticmethod
+    def build_relaunch_script(pid: int, launch_cmd: str) -> str:
+        """Shell script that waits for `pid` to exit (max 30s), then runs `launch_cmd`.
+
+        Uses `kill -0` polling, which works on both Linux and macOS (BSD `tail` has no --pid).
+        The new instance must start only after the old one is gone, or the single-instance
+        lock (core/instance_lock.py) makes it exit immediately.
+        """
+        return (
+            f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 150 ]; do sleep 0.2; i=$((i+1)); done; "
+            f"sleep 0.3; exec {launch_cmd} >/dev/null 2>&1"
+        )
+
+    def _relaunch_after_exit(self, launch_cmd: str) -> None:
+        """Starts the updated app once this process has exited, then exits this process."""
+        script = self.build_relaunch_script(os.getpid(), launch_cmd)
+        logger.info("Relaunching FlightDeck after update: %s", launch_cmd)
+        subprocess.Popen(["/bin/sh", "-c", script], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os._exit(0)
+
+    @staticmethod
+    def linux_launch_command() -> str:
+        if os.path.isfile("/usr/bin/flightdeck") and os.access("/usr/bin/flightdeck", os.X_OK):
+            return "/usr/bin/flightdeck"
+        return "/usr/bin/python3 /opt/flightdeck/main.py"
 
     def _install_linux_update(self, package_path: str) -> bool:
         """Installs .deb package on Ubuntu Linux via pkexec or apt and automatically relaunches."""
@@ -464,21 +503,8 @@ class UpdaterService:
                         logger.info("✅ Update package installed successfully via dpkg!")
                         event_bus.publish("UPDATE_INSTALLED")
                         time.sleep(1.0)
-                        # Wait for current process to terminate, then launch the updated package
-                        current_pid = os.getpid()
-                        relaunch_cmd = (
-                            f"tail --pid={current_pid} -f /dev/null 2>/dev/null || sleep 1.5; "
-                            "sleep 0.5; "
-                            "if command -v gtk-launch >/dev/null 2>&1 && [ -f /usr/share/applications/flightdeck.desktop ]; then "
-                            "  gtk-launch flightdeck.desktop >/dev/null 2>&1 & "
-                            "elif [ -x /usr/bin/flightdeck ]; then "
-                            "  /usr/bin/flightdeck >/dev/null 2>&1 & "
-                            "elif [ -f /opt/flightdeck/main.py ]; then "
-                            "  /usr/bin/python3 /opt/flightdeck/main.py >/dev/null 2>&1 & "
-                            "fi"
-                        )
-                        subprocess.Popen(["bash", "-c", relaunch_cmd], start_new_session=True)
-                        os._exit(0)
+                        # Start the updated package once this process has exited
+                        self._relaunch_after_exit(self.linux_launch_command())
                         return True
                     else:
                         err_msg = res.stderr.strip() or res.stdout.strip() or f"Process returned code {res.returncode}"
@@ -495,14 +521,7 @@ class UpdaterService:
             elif package_path.endswith(".AppImage"):
                 os.chmod(package_path, 0o755)
                 event_bus.publish("UPDATE_INSTALLED")
-                current_pid = os.getpid()
-                relaunch_cmd = (
-                    f"tail --pid={current_pid} -f /dev/null 2>/dev/null || sleep 1.5; "
-                    f"sleep 0.5; "
-                    f"\"{package_path}\" >/dev/null 2>&1 &"
-                )
-                subprocess.Popen(["bash", "-c", relaunch_cmd], start_new_session=True)
-                os._exit(0)
+                self._relaunch_after_exit(f'"{package_path}"')
                 return True
         except Exception as e:
             logger.error(f"Linux update installation failed: {e}")
