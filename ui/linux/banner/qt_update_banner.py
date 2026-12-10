@@ -252,6 +252,12 @@ class QtUpdateBannerWindow(QWidget):
             if self.is_up_to_date or self.is_update_error:
                 self._dismiss()
             elif not self.install_mode:
+                from .helper_bridge import forward_to_main, INSTALL_UPDATE
+                if forward_to_main(INSTALL_UPDATE):
+                    # Wayland helper process: the main app installs and restarts itself,
+                    # and its progress events never reach this process.
+                    self._dismiss()
+                    return
                 self.install_mode = True
                 self.max_stay_ticks = 9999999  # prevent auto-dismiss during install
                 from core.services.updater_service import updater_service

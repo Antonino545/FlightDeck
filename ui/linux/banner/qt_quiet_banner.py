@@ -98,8 +98,10 @@ class QtQuietBannerWindow(QWidget):
 
     def mousePressEvent(self, ev):
         if self.is_update:
-            from core.services.updater_service import updater_service
-            updater_service.download_and_install_update(background=True)
+            from .helper_bridge import forward_to_main, INSTALL_UPDATE
+            if not forward_to_main(INSTALL_UPDATE):
+                from core.services.updater_service import updater_service
+                updater_service.download_and_install_update(background=True)
         elif self.ignore_rect.contains(ev.position()):
             try:
                 from core.services.reminder_engine import reminder_engine
