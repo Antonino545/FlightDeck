@@ -9,16 +9,17 @@ from unittest import mock
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from ui.linux.banner import helper_bridge  # noqa: E402
-
 try:
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import QApplication
+    # The ui.linux.banner package imports PyQt6 (absent on the macOS CI runner).
+    from ui.linux.banner import helper_bridge
     _HAS_PYQT6 = True
 except ImportError:
     _HAS_PYQT6 = False
 
 
+@unittest.skipUnless(_HAS_PYQT6, "PyQt6 is required for the Linux banner package")
 class TestActionProtocol(unittest.TestCase):
     def test_parse_accepts_only_prefixed_json_actions(self):
         self.assertEqual(helper_bridge.parse_action_line('FLIGHTDECK_ACTION {"action": "install_update"}\n'),
@@ -43,6 +44,7 @@ class TestActionProtocol(unittest.TestCase):
         install.assert_not_called()
 
 
+@unittest.skipUnless(_HAS_PYQT6, "PyQt6 is required for the Linux banner package")
 class TestMainSideReader(unittest.TestCase):
     def test_install_request_from_a_real_child_runs_once_and_child_is_reaped(self):
         child_code = (
@@ -57,7 +59,7 @@ class TestMainSideReader(unittest.TestCase):
         self.assertIsNotNone(proc.returncode, "finished helper was not reaped (zombie)")
 
 
-@unittest.skipUnless(_HAS_PYQT6, "PyQt6 is required")
+@unittest.skipUnless(_HAS_PYQT6, "PyQt6 is required for the Linux banner package")
 class TestUpdateBannerInHelper(unittest.TestCase):
     def setUp(self):
         self.app = QApplication.instance() or QApplication(sys.argv)
