@@ -36,6 +36,7 @@ bash scripts/build_ubuntu_deb.sh                              # build the .deb (
 - Every UI feature exists twice and must be changed together. Banner twins: `banner_layout.py` + `banner_view.py` + `banner_hud_painter.py` ↔ `qt_duck_banner.py`; `quiet_banner_view.py` (compact card shown while busy, `is_quiet_reminder`) ↔ `qt_quiet_banner.py`; `update_banner_view.py` ↔ `qt_update_banner.py`. Dashboard tabs and settings cards mirror each other file-for-file under `ui/macos/dashboard_tabs/` and `ui/linux/dashboard_tabs/`.
 - Both platforms show one banner at a time through `ui/common/banner_queue.py` (macOS: `banner_controller._run_banner`; Linux: `qt_banner.show_qt_banner`). Every Qt banner window must call `qt_banner.release_banner(self)` when it closes, or the queue stalls. Ignore/"I'm Here" actions call `banner_queue.discard(uid)`.
 - On native Wayland the Qt banner runs in a separate helper process (`qt_banner_helper.py`), so its in-memory state and `EventBus` publishes do not reach the main app; the main process holds the queue and polls the helper to know when it has exited.
+- Only one app instance runs per user: `main.py` takes an OS file lock on `~/.flightdeck/flightdeck.lock` (`core/instance_lock.py`) before launching the UI, and a second copy exits. `--test` and `--check` skip the lock. The updater's relaunch relies on the old process exiting first.
 - User-visible strings go through `t()` in `core/services/language_service.py` (English and Italian).
 
 ## Testing caveats

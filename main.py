@@ -140,6 +140,12 @@ def main():
                 show_qt_banner(test_m)
             return
 
+        from core.instance_lock import acquire_instance_lock
+        if not acquire_instance_lock():
+            logger.info("FlightDeck is already running (PID %d); this copy is exiting.", os.getpid())
+            print(" FlightDeck is already running.")
+            return
+
         logger.info("Initializing FlightDeck Menu Bar and Flight Deck UI...")
         print(" Launching Menu Bar icon and Flight Deck...")
 
